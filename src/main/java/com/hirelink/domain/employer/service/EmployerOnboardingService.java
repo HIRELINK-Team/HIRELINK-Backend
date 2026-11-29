@@ -36,10 +36,12 @@ public class EmployerOnboardingService {
     private final BusinessRegistrationOcrService ocr;
     private final NtsBusinessRegistrationClient nts;
     private final JdbcTemplate jdbc;
+    private final TemporaryEmployerBusinessDemo demo;
 
     public EmployerOnboardingService(UserAccountRepository users, EmployerProfileRepository profiles,
             WorkplaceService workplaces, BusinessRegistrationOcrService ocr, NtsBusinessRegistrationClient nts,
-            JdbcTemplate jdbc) {
+            JdbcTemplate jdbc, TemporaryEmployerBusinessDemo demo) {
+        this.demo = demo;
         this.users = users; this.profiles = profiles; this.workplaces = workplaces;
         this.ocr = ocr; this.nts = nts; this.jdbc = jdbc;
     }
@@ -80,11 +82,11 @@ public class EmployerOnboardingService {
 
     @Transactional(noRollbackFor = RuntimeException.class)
     public BusinessRegistrationVerifyResponse verifyBusiness(Long userId, String loginSession, UUID attempt, String number) {
-        requireAttempt(userId, loginSession, attempt);
+        UserAccount user = requireAttempt(userId, loginSession, attempt);
         requireOcr(userId);
         jdbc.update("update employer_onboarding_attempt set verified_business_number=null, business_verified_at=null where user_id=?", userId);
         String normalized = normalize(number);
-        boolean valid = nts.isActiveBusiness(normalized);
+        boolean valid = demo.allows(user, normalized) || nts.isActiveBusiness(normalized);
         requireAttempt(userId, loginSession, attempt);
         if (valid) {
             jdbc.update("update employer_onboarding_attempt set verified_business_number=?, business_verified_at=? where user_id=?",
@@ -107,8 +109,8 @@ public class EmployerOnboardingService {
         user.updateName(request.profile().getName());
         user.updateAcquisitionChannel(request.profile().getAcquisitionChannel());
         profiles.saveAndFlush(profile);
-        // 이 서비스가 국세청을 다시 조회한다. 실패 시 프로필·회원 이름 변경·사업장 저장을 함께 롤백한다.
-        var workplace = workplaces.createWorkplace(userId, request.workplace());
+        // 일반 계정은 국세청을 다시 조회하고, 지정 시연 계정·번호는 예외 자격을 다시 검사한다. 실패 시 프로필·회원 이름 변경·사업장 저장을 함께 롤백한다.
+        var workplace = workplaces.createOnboardingWorkplace(userId, request.workplace());
         requireAttempt(userId, loginSession, attempt);
         Instant completed = Instant.now();
         profile.completeOnboarding(completed);

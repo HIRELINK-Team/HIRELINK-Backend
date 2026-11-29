@@ -32,6 +32,7 @@ public class SocialAuthService {
 
 	public static final Duration SIGNUP_TTL = Duration.ofMinutes(30);
 	private final TemporaryOnboardingDemoRegistry temporaryDemo;
+    private final com.hirelink.domain.employer.service.TemporaryEmployerBusinessDemo employerDemo;
 	private final SecureRandom random = new SecureRandom();
 	private final SocialAuthSessionRepository sessionRepository;
 	private final AuthAccountRepository authAccountRepository;
@@ -40,7 +41,9 @@ public class SocialAuthService {
     private final com.hirelink.domain.member.repository.UserAccountRepository users;
 
 	public SocialAuthService(SocialAuthSessionRepository sessionRepository,
-			AuthAccountRepository authAccountRepository, TokenService tokenService, ProviderTokenProtector protector, com.hirelink.domain.member.repository.UserAccountRepository users, TemporaryOnboardingDemoRegistry temporaryDemo) {
+			AuthAccountRepository authAccountRepository, TokenService tokenService, ProviderTokenProtector protector, com.hirelink.domain.member.repository.UserAccountRepository users, TemporaryOnboardingDemoRegistry temporaryDemo,
+            com.hirelink.domain.employer.service.TemporaryEmployerBusinessDemo employerDemo) {
+        this.employerDemo = employerDemo;
 		this.temporaryDemo = temporaryDemo;
 		this.sessionRepository = sessionRepository;
 		this.authAccountRepository = authAccountRepository;
@@ -67,6 +70,7 @@ public class SocialAuthService {
 			sessionRepository.deleteByIdentity(provider.name(), subject);
 		}
 		temporaryDemo.recordLogin(provider, subject, role, email, refreshToken);
+        employerDemo.recordLogin(provider, subject, role, email);
 		byte[] bytes = new byte[32];
 		random.nextBytes(bytes);
 		String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
