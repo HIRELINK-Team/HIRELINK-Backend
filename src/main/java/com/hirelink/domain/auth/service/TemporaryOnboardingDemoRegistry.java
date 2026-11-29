@@ -44,13 +44,8 @@ public class TemporaryOnboardingDemoRegistry {
         if (changed != 1) throw forbidden();
     }
 
-    public void requireResetReady(SocialAuthSession session) {
+    public void requireEligible(SocialAuthSession session) {
         if (!eligible(session)) throw forbidden();
-        if (jdbc.queryForObject("select count(*) from temporary_onboarding_demo where provider_user_id=?", Long.class,
-                session.getProviderUserId()) != 1) {
-            throw new SocialAuthException(HttpStatus.CONFLICT, "DEMO_GOOGLE_REAUTH_REQUIRED",
-                    "시연용 Google 로그인 주소에서 다시 로그인해주세요.");
-        }
     }
 
     public static String identityHash(String subject) {

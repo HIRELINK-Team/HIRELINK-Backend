@@ -4,7 +4,7 @@
 
 ## 프론트 연결
 
-1. 시연 시작은 브라우저 전체 이동으로 `GET /api/auth/social/demo/google`을 호출한다. 서비스 도메인에서는 `https://hirelink.site/api/auth/social/demo/google`이다. 기존 Google 로그인과 같은 콜백을 사용하며, 초기화 때 Google 연결을 해제할 수 있도록 offline/consent 동의를 요청한다. 이 주소 사용만으로 시연 권한이 생기는 것은 아니다.
+1. 일반 유학생 Google 로그인 `GET /api/auth/social/google?role=STUDENT`으로 시작할 수 있다. 별도 프론트 시연 페이지나 sessionStorage의 시연 표시를 필수 조건으로 두지 않는다. Google 연결 해제까지 포함한 초기화를 준비하려면 `GET /api/auth/social/demo/google`로 로그인해 offline/consent 동의를 받는다. 이 추가 권한은 시연 API 사용 조건이 아니다.
 2. 기존대로 CSRF 조회 → `POST /api/auth/social/result` → `SIGNUP_REQUIRED` → 약관 표시·저장을 진행한다.
 3. 신규 가입 세션에서 `GET /api/auth/social/demo/registration`을 조회한다. `{"available":true}`인 경우에만 약관 저장 성공 후 `POST /api/auth/social/demo/registration`을 본문 없이 호출한다. 가입 쿠키와 CSRF 쿠키·`X-XSRF-TOKEN` 헤더를 포함한다.
 4. POST가 **200으로 성공한 뒤** 외국인등록증 촬영·PDF 인증을 건너뛰고 기존 전화번호 인증으로 진행한다. 시연 확인 화면을 보여줄 경우 아래 응답 필드를 연결하고, 확인 후 전화번호 인증으로 이동한다. GET true만으로 넘어가지 않는다. 일반 계정(false)은 기존 등록증 흐름을 그대로 사용한다.
@@ -14,10 +14,14 @@
 
 ### 확인 화면 필드 연결
 
-`POST /api/auth/social/demo/registration`의 200 응답은 `TemporaryRegistrationDemoResponse`다. 기존 인증 상태·가입 세션 필드는 유지하며 표시용 날짜가 추가되고, `serialNumber`가 null 대신 더미 문자열로 반환된다.
+`POST /api/auth/social/demo/registration`의 200 응답은 `TemporaryRegistrationDemoResponse`다. 기존 인증 상태·가입 세션·날짜·일련번호 필드는 유지하며 앞면 확인 화면의 네 필드가 추가된다. 프론트에서는 아래 필드를 사용하고 `-` 또는 피그마 예시를 고정으로 표시하지 않는다. 표시용 가짜 등록번호는 가입 정보에 저장하거나 실제 진위 조회에 사용하지 않는다.
 
 | 화면 항목 | 응답 필드 | 시연 값 |
 | --- | --- | --- |
+| 이름 | `name` | `NGUYEN MINH AN` |
+| 국적 | `nationalityCode` | `VN` (화면에서 베트남으로 표시) |
+| 체류자격 | `visaCode` | `D-2` |
+| 등록번호 | `registrationNumber` | `000101-5000000` (표시용 가짜 번호 전체) |
 | 발급일자 | `issueDate` | `2024-01-01` |
 | 신고일 | `reportDate` | `2024-01-01` |
 | 허가일자 | `permitDate` | `2027-12-01` |
@@ -31,7 +35,6 @@
 - 403 `DEMO_NOT_ALLOWED`: 시연 대상 아님 → 일반 가입 흐름
 - 403 `INVALID_CSRF_TOKEN`: 기존 CSRF 쿠키와 헤더 확인
 - 400 `REQUIRED_TERMS_NOT_AGREED`: 필수 약관 저장 먼저 진행
-- 409 `DEMO_GOOGLE_REAUTH_REQUIRED`: 초기화용 연결 정보 없음 → 시연 시작 주소로 Google 재로그인
 - 409 `SOCIAL_ACCOUNT_ALREADY_REGISTERED`: 이미 계정 생성 → 반복 시연 전에 서버 초기화
 - 503 `REGISTRATION_VERIFICATION_UNAVAILABLE`: 기존 등록증 기능/암호화 설정 확인
 
@@ -40,6 +43,8 @@
 ## 반복 시연용 서버 명령
 
 SSM 터미널에서 실행한다. 평소 서비스 회원 탈퇴를 호출하는 명령이 아니다. 실수로 일반 회원 ID를 입력할 수 없도록 대상 인자를 받지 않는다. **현재는 명령을 제공할 뿐 실제 계정 초기화는 실행하지 않는다.**
+
+일반 로그인만 했고 초기화용 Google 권한을 받은 적이 없다면, 먼저 `https://hirelink.site/api/auth/social/demo/google`에서 지정 계정으로 로그인하고 콜백까지 완료한다. 일반 로그인 시연 성공만으로 초기화용 토큰이 저장되는 것은 아니다. 이 명령은 Google 연결 해제까지 수행하므로 기존 권한 조건을 유지한다.
 
 먼저 대상 확인(데이터 변경 없음):
 
