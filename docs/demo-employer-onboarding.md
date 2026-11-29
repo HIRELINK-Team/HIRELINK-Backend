@@ -2,7 +2,7 @@
 
 ## 적용 범위
 
-- Google 사업주 계정 `sunny047069@gmail.com`과 샘플 번호 `312-45-78124` 조합만 지원한다.
+- Google 사업주 계정 `re.fit303@gmail.com`과 샘플 번호 `312-45-78124` 조합만 지원한다.
 - Google이 이메일을 검증한 로그인에서 서버가 subject를 기록한다. 요청 본문에 이메일을 넣거나 LOCAL·카카오 계정으로 같은 이메일을 사용하는 것으로는 적용되지 않는다.
 - 샘플 문서는 실제 사업자 인증을 증명하지 않는다. 해당 조합에만 국세청 상태 조회를 생략하는 시연 결과를 사용한다.
 - 새 환경 변수나 켜기/끄기 설정은 없다. 아래 임시 코드를 삭제하여 제거한다.
@@ -57,7 +57,7 @@ sudo bash /home/ubuntu/HIRELINK-Backend/deploy/demo-employer-reset.sh --reset
 | 대상 | 지정 Google 계정 | 로그인 시작 주소 | 서버 스크립트 |
 | --- | --- | --- | --- |
 | 유학생 | hirelink04@gmail.com | https://hirelink.site/api/auth/social/demo/google | deploy/demo-reset.sh |
-| 사업주 | sunny047069@gmail.com | https://hirelink.site/api/auth/social/demo/employer/google | deploy/demo-employer-reset.sh |
+| 사업주 | re.fit303@gmail.com | https://hirelink.site/api/auth/social/demo/employer/google | deploy/demo-employer-reset.sh |
 
 유학생은 기존 명령을 그대로 사용한다:
 

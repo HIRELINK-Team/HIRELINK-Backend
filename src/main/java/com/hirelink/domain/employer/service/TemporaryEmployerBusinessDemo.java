@@ -9,7 +9,7 @@ import com.hirelink.domain.member.entity.UserAccount;
 /** 임시 시연 코드. 제거 범위는 docs/demo-employer-onboarding.md 참고. */
 @Service
 public class TemporaryEmployerBusinessDemo {
-    public static final String EMAIL = "sunny047069@gmail.com";
+    public static final String EMAIL = "re.fit303@gmail.com";
     private static final String NUMBER = "3124578124";
     private final JdbcTemplate jdbc;
     private final com.hirelink.domain.auth.service.RegistrationCipher cipher;
