@@ -53,6 +53,8 @@ jobs:
           --tests 'com.hirelink.domain.auth.LoginSessionMigrationIntegrationTest'
           --tests 'com.hirelink.domain.member.TermAgreementIntegrationTest'
           --tests 'com.hirelink.domain.member.StudentWithdrawalIntegrationTest'
+          --tests 'com.hirelink.domain.member.EmployerWithdrawal*Test'
+          --tests 'com.hirelink.domain.workplace.WorkplaceUpdateIntegrationTest'
           --tests 'com.hirelink.domain.student.StudentOnboardingIntegrationTest'
           --tests 'com.hirelink.domain.student.StudentProfileUpdateIntegrationTest'
           --tests 'com.hirelink.domain.application.ApplicationCreateIntegrationTest'

@@ -59,7 +59,7 @@ public class WorkplaceService {
     }
 
     private WorkplaceDetailResponse createWorkplace(Long userId, WorkplaceCreateRequest request, boolean onboarding) {
-        UserAccount user = validateEmployer(userId);
+        UserAccount user = validateEmployer(userId, true);
         String number = request.getBusinessRegistrationNumber().replace("-", "");
 		if (workplaceRepository.existsByBusinessRegistrationNumberIn(List.of(number, formatBusinessRegistrationNumber(number)))) {
 			throw new DuplicateBusinessRegistrationException();
@@ -111,7 +111,7 @@ public class WorkplaceService {
 
 	@Transactional
 	public WorkplaceDetailResponse updateWorkplace(Long userId, Long workplaceId, WorkplaceUpdateRequest request) {
-		validateEmployer(userId);
+		validateEmployer(userId, true);
 		if (!request.hasChanges()) {
 			throw new InvalidWorkplaceException("수정할 항목을 하나 이상 입력해주세요.");
 		}
@@ -148,8 +148,10 @@ public class WorkplaceService {
 		return toDetailResponse(workplace);
 	}
 
-	private UserAccount validateEmployer(Long userId) {
-		UserAccount user = userAccountRepository.findById(userId)
+	private UserAccount validateEmployer(Long userId) { return validateEmployer(userId, false); }
+
+    private UserAccount validateEmployer(Long userId, boolean lock) {
+		UserAccount user = (lock ? userAccountRepository.findByIdForUpdate(userId) : userAccountRepository.findById(userId))
 				.orElseThrow(() -> new AuthenticationCredentialsNotFoundException("로그인이 필요합니다."));
 		if (user.isWithdrawn()) {
 			throw new WithdrawnAccountException();

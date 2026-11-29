@@ -72,19 +72,20 @@ public class SocialLoginConfig {
 		@Bean
 		@Order(1)
 		SecurityFilterChain socialSecurityFilterChain(HttpSecurity http, ClientRegistrationRepository clients,
-				SocialLoginProperties properties, SocialAuthService service, SocialLoginCookie cookie, com.hirelink.domain.auth.service.ProviderTokenProtector protector) throws Exception {
+				SocialLoginProperties properties, SocialAuthService service, SocialLoginCookie cookie, com.hirelink.domain.auth.service.ProviderTokenProtector protector,
+                @org.springframework.beans.factory.annotation.Value("${auth.withdrawal.employer-enabled:false}") boolean employerWithdrawalEnabled) throws Exception {
 			DefaultOAuth2AuthorizationRequestResolver delegate = new DefaultOAuth2AuthorizationRequestResolver(
 					clients, "/api/auth/social/authorize");
 			delegate.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
 			OAuth2AuthorizationRequestResolver resolver = new OAuth2AuthorizationRequestResolver() {
 				@Override
 				public OAuth2AuthorizationRequest resolve(HttpServletRequest request) {
-					return withRole(delegate.resolve(request), request, protector.enabled());
+					return withRole(delegate.resolve(request), request, protector.enabled(), employerWithdrawalEnabled);
 				}
 
 				@Override
 				public OAuth2AuthorizationRequest resolve(HttpServletRequest request, String clientId) {
-					return withRole(delegate.resolve(request, clientId), request, protector.enabled());
+					return withRole(delegate.resolve(request, clientId), request, protector.enabled(), employerWithdrawalEnabled);
 				}
 			};
 			http.securityMatcher("/api/auth/social/authorize/**", "/api/auth/social/callback/**")
@@ -128,7 +129,7 @@ public class SocialLoginConfig {
 			return http.build();
 		}
 
-		private OAuth2AuthorizationRequest withRole(OAuth2AuthorizationRequest original, HttpServletRequest request, boolean withdrawalEnabled) {
+		private OAuth2AuthorizationRequest withRole(OAuth2AuthorizationRequest original, HttpServletRequest request, boolean withdrawalEnabled, boolean employerWithdrawalEnabled) {
 			if (original == null) { return null; }
 			MemberRole role;
 			try {
@@ -138,7 +139,7 @@ public class SocialLoginConfig {
 			}
 			if ("google".equals(original.getAttribute("registration_id"))
                     && ((role == MemberRole.STUDENT && (withdrawalEnabled || "true".equals(request.getParameter("onboardingDemo"))))
-                    || (role == MemberRole.EMPLOYER && "true".equals(request.getParameter("employerOnboardingDemo"))))) {
+                    || (role == MemberRole.EMPLOYER && ((withdrawalEnabled && employerWithdrawalEnabled) || "true".equals(request.getParameter("employerOnboardingDemo")))))) {
                 original=OAuth2AuthorizationRequest.from(original).additionalParameters(parameters -> { parameters.put("access_type","offline"); parameters.put("prompt","consent"); }).build();
             }
             return OAuth2AuthorizationRequest.from(original).attributes(attributes -> {

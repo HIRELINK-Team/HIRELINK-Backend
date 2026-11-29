@@ -63,9 +63,36 @@ public class UserAccount {
     public Instant getWithdrawalRequestedAt() { return withdrawalRequestedAt; }
     public Instant getWithdrawalFinalizedAt() { return withdrawalFinalizedAt; }
     public long getAccountVersion() { return accountVersion; }
-    public boolean canRestore(Instant now) { return withdrawalRequestedAt!=null && withdrawalFinalizedAt==null && now.isBefore(withdrawalRequestedAt.plus(java.time.Duration.ofDays(30))); }
+    @Column(name="employer_recovery_consented") private Boolean employerRecoveryConsented;
+    @Column(name="employer_withdrawal_reasons", length=150) private String employerWithdrawalReasons;
+    @Column(name="employer_withdrawal_other_reason", length=100) private String employerWithdrawalOtherReason;
+    public boolean canRestore(Instant now) { return (role!=MemberRole.EMPLOYER || Boolean.TRUE.equals(employerRecoveryConsented)) && withdrawalRequestedAt!=null && withdrawalFinalizedAt==null && now.isBefore(withdrawalRequestedAt.plus(java.time.Duration.ofDays(30))); }
     public void requestWithdrawal(Instant now) { withdrawnAt=now; withdrawalRequestedAt=now; accountVersion++; }
-    public void restoreWithdrawal() { withdrawnAt=null; withdrawalRequestedAt=null; }
+    public void restoreWithdrawal() {
+        withdrawnAt=null; withdrawalRequestedAt=null;
+        employerRecoveryConsented=null; employerWithdrawalReasons=null; employerWithdrawalOtherReason=null;
+    }
+    public void requestEmployerWithdrawal(Instant now, boolean retainForRecovery, String reasons, String otherReason) {
+        if(role!=MemberRole.EMPLOYER) throw new IllegalStateException("Employer account required");
+        requestWithdrawal(now);
+        employerRecoveryConsented=retainForRecovery;
+        employerWithdrawalReasons=reasons;
+        employerWithdrawalOtherReason=otherReason;
+    }
+    public Instant getEmployerRecoveryDeadline() {
+        return Boolean.TRUE.equals(employerRecoveryConsented) && withdrawalRequestedAt!=null
+                ? withdrawalRequestedAt.plus(java.time.Duration.ofDays(30)) : null;
+    }
+    public boolean isEmployerFinalizationDue(Instant now) {
+        return role==MemberRole.EMPLOYER && withdrawalRequestedAt!=null && withdrawalFinalizedAt==null
+                && !canRestore(now);
+    }
+    public void finalizeEmployerWithdrawal(Instant now) {
+        if(!isEmployerFinalizationDue(now)) throw new IllegalStateException("Employer finalization is not due");
+        withdrawalFinalizedAt=now; withdrawalRetainUntil=now;
+        purgeRetainedInformation(now);
+        employerWithdrawalReasons=null; employerWithdrawalOtherReason=null;
+    }
     public void finalizeWithdrawal(Instant now) {
         withdrawalFinalizedAt=now;
         withdrawalRetainUntil=now.atZone(java.time.ZoneId.of("Asia/Seoul")).plusYears(3).toInstant();

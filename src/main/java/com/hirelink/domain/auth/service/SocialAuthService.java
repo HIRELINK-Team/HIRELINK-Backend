@@ -38,11 +38,14 @@ public class SocialAuthService {
 	private final AuthAccountRepository authAccountRepository;
 	private final TokenService tokenService;
     private final ProviderTokenProtector protector;
+    private final boolean employerWithdrawalEnabled;
     private final com.hirelink.domain.member.repository.UserAccountRepository users;
 
 	public SocialAuthService(SocialAuthSessionRepository sessionRepository,
 			AuthAccountRepository authAccountRepository, TokenService tokenService, ProviderTokenProtector protector, com.hirelink.domain.member.repository.UserAccountRepository users, TemporaryOnboardingDemoRegistry temporaryDemo,
-            com.hirelink.domain.employer.service.TemporaryEmployerBusinessDemo employerDemo) {
+            com.hirelink.domain.employer.service.TemporaryEmployerBusinessDemo employerDemo,
+            @org.springframework.beans.factory.annotation.Value("${auth.withdrawal.employer-enabled:false}") boolean employerWithdrawalEnabled) {
+        this.employerWithdrawalEnabled=employerWithdrawalEnabled;
         this.employerDemo = employerDemo;
 		this.temporaryDemo = temporaryDemo;
 		this.sessionRepository = sessionRepository;
@@ -77,7 +80,7 @@ public class SocialAuthService {
 		Instant now = Instant.now();
 		var session=new SocialAuthSession(hash(token), provider, subject, role,
                 email == null || email.isBlank() || email.length() > 255 ? null : email, now, now.plus(SIGNUP_TTL));
-        if(protector.enabled() && role==MemberRole.STUDENT && provider==AuthProvider.GOOGLE && refreshToken!=null) {
+        if(protector.enabled() && (role==MemberRole.STUDENT || (role==MemberRole.EMPLOYER && employerWithdrawalEnabled)) && provider==AuthProvider.GOOGLE && refreshToken!=null) {
             String encrypted=protector.encrypt(refreshToken,provider.name()+":"+subject);
             session.saveRevocationToken(encrypted); account.ifPresent(value -> value.saveRevocationToken(encrypted));
         }
