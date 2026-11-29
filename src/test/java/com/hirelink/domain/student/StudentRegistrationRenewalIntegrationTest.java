@@ -73,6 +73,54 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         when(academic.recognize(eq("TOPIK"),any(),anyString())).thenReturn(new AcademicExtraction(null,null,null,(short)4));
     }
 
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void registrationDateChangesOnlyAfterFinalConfirmationAndDiffersFromBadgeIssueTime(boolean usePdf) throws Exception {
+        documents(); oldBadge();
+        Instant initial=Instant.parse("2025-01-01T03:00:00Z");
+        jdbc.update("update student_registration_verification set registered_at=?,stay_expires_on=? where user_id=?",
+            java.sql.Timestamp.from(initial),today,user);
+        Instant badgeIssuedAt=issued();
+        assertThat(currentRegistrationDate()).isEqualTo(initial);
+        if (usePdf) { backExpiry(today.minusDays(1)); }
+        UUID id=front();
+        assertThat(currentRegistrationDate()).isEqualTo(initial);
+        assertThat(back(id).statusCode()).isEqualTo(200);
+        if (usePdf) {
+            error(confirm(id),409,"VALID_STAY_DOCUMENT_REQUIRED");
+            assertThat(currentRegistrationDate()).isEqualTo(initial);
+            assertThat(document(id).statusCode()).isEqualTo(200);
+        }
+        assertThat(currentRegistrationDate()).isEqualTo(initial);
+        Instant beforeConfirm=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        var response=confirm(id);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        var body=mapper.readTree(response.body());
+        Instant registeredAt=Instant.parse(body.path("registeredAt").asString());
+        assertThat(registeredAt).isBetween(beforeConfirm,Instant.now());
+        assertThat(registeredAt).isAfter(initial);
+        assertThat(Instant.parse(body.path("issuedAt").asString())).isEqualTo(badgeIssuedAt);
+        assertThat(jdbc.queryForObject("select registered_at from student_registration_verification where user_id=?",
+            java.sql.Timestamp.class,user).toInstant()).isEqualTo(registeredAt);
+        assertThat(currentRegistrationDate()).isEqualTo(registeredAt);
+        error(confirm(id),409,"REGISTRATION_RENEWAL_NOT_FOUND");
+        assertThat(currentRegistrationDate()).isEqualTo(registeredAt);
+    }
+
+    @Test void registrationDateIsAvailableBeforeBadgeIssuance() throws Exception {
+        Instant stored=jdbc.queryForObject("select registered_at from student_registration_verification where user_id=?",
+            java.sql.Timestamp.class,user).toInstant();
+        assertThat(issued()).isNull();
+        assertThat(currentRegistrationDate()).isEqualTo(stored);
+        var response=send("GET","/api/students/me/registration",user);
+        assertThat(mapper.readTree(response.body()).path("issuedAt").isNull()).isTrue();
+    }
+
+    private Instant currentRegistrationDate() throws Exception {
+        var response=send("GET","/api/students/me/registration",user);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return Instant.parse(mapper.readTree(response.body()).path("registeredAt").asString());
+    }
+
     @Test void finalRenewalAlonePublishesExpiryAndReissuesWithoutTouchingAcademicDocuments() throws Exception {
         documents(); oldBadge(); var before=snapshot(); var originals=jdbc.queryForList("select * from student_enrollment_document where user_id=?",user);
         UUID id=front(); assertThat(snapshot()).isEqualTo(before);
@@ -200,6 +248,18 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         assertThat(docs.path("paths").has("/api/students/me/badge")).isTrue();
         var confirmation=docs.path("components").path("schemas").path("RegistrationRenewalConfirmationResponse");
         assertThat(confirmation.path("properties").toString()).contains("serviceSupported","registrationVisaCode","studyProgram");
+        var registeredAt=confirmation.path("properties").path("registeredAt");
+        assertThat(registeredAt.path("format").asString()).isEqualTo("date-time");
+        assertThat(registeredAt.path("description").asString()).contains("최초 가입", "갱신 최종 확인");
+        assertThat(confirmation.path("required").toString()).contains("registeredAt");
+        var example=confirmation.path("example");
+        Instant.parse(example.path("registeredAt").asString());
+        assertThat(example.path("registeredAt")).isNotEqualTo(example.path("issuedAt"));
+        for (var entry : Map.of("/api/students/me/registration","get",PATH+"/{renewalId}/confirm","post").entrySet()) {
+            assertThat(docs.path("paths").path(entry.getKey()).path(entry.getValue()).path("responses").path("200")
+                .path("content").path("application/json").path("schema").path("$ref").asString())
+                .isEqualTo("#/components/schemas/RegistrationRenewalConfirmationResponse");
+        }
         assertThat(docs.path("paths").path("/api/students/me/registration").has("get")).isTrue();
         var notice=docs.path("paths").path("/api/students/me/stay-expiration-notice/claim").path("post");
         assertThat(notice.has("requestBody")).isFalse();
