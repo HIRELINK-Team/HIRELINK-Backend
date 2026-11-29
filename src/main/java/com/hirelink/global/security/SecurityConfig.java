@@ -55,8 +55,10 @@ public class SecurityConfig {
 				.matcher(HttpMethod.POST, "/api/auth/social/registration/stay-document");
 		PathPatternRequestMatcher signupBirthDate = PathPatternRequestMatcher.withDefaults()
 				.matcher(HttpMethod.PUT, "/api/auth/social/birth-date");
+		PathPatternRequestMatcher demoRegistration = PathPatternRequestMatcher.withDefaults()
+				.matcher(HttpMethod.POST, "/api/auth/social/demo/registration");
 		OrRequestMatcher cookieAuthenticatedRequests = new OrRequestMatcher(refreshRequest, logoutRequest,
-				socialResultRequest, socialTermsUpdate, signupPhoneRequest, signupPhoneConfirm, registrationFront, registrationBack, stayDocument, signupBirthDate);
+				socialResultRequest, socialTermsUpdate, signupPhoneRequest, signupPhoneConfirm, registrationFront, registrationBack, stayDocument, signupBirthDate, demoRegistration);
 		PathPatternRequestMatcher csrfRequest = PathPatternRequestMatcher.withDefaults()
 				.matcher(HttpMethod.GET, "/api/auth/csrf");
 		CookieCsrfTokenRepository csrfTokenRepository = new CookieCsrfTokenRepository();
@@ -74,6 +76,7 @@ public class SecurityConfig {
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/health").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/auth/social/demo/google", "/api/auth/social/demo/registration").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/auth/social/{provider}").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
 						.requestMatchers(cookieAuthenticatedRequests, csrfRequest, socialTermsRead).permitAll()

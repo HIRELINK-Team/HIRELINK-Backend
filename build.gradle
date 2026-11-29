@@ -39,3 +39,8 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+// Explicit application entry point while the temporary demo CLI exists.
+springBoot {
+	mainClass = 'com.hirelink.HirelinkBackendApplication'
+}

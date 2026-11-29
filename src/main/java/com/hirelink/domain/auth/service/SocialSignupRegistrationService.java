@@ -185,7 +185,7 @@ public class SocialSignupRegistrationService {
 		return new SocialAuthException(HttpStatus.CONFLICT, "REGISTRATION_BACK_REQUIRED", "등록증 앞면과 뒷면의 진위 확인을 먼저 완료해주세요.");
 	}
 
-	private SocialAuthSession requireSession(String token) {
+	SocialAuthSession requireSession(String token) {
 		if (!enabled || !socialEnabled) {
 			throw new SocialAuthException(HttpStatus.SERVICE_UNAVAILABLE, "REGISTRATION_VERIFICATION_UNAVAILABLE", "등록증 확인 서비스를 이용할 수 없습니다.");
 		}
