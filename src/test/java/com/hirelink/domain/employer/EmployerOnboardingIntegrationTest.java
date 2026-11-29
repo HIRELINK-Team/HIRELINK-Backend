@@ -292,20 +292,43 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
     }
 
     @Test void matchingLocalEmailAndUnverifiedGoogleEmailDoNotEnableDemo() throws Exception {
-        jdbc.update("update user_account set email='sunny047069@gmail.com' where id=?", userId);
+        jdbc.update("update user_account set email='re.fit303@gmail.com' where id=?", userId);
         jdbc.update("insert into auth_account(user_id,provider,provider_user_id) values (?,'LOCAL','demo-local')", userId);
         social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
                 "unverified-subject", MemberRole.EMPLOYER, null);
         social.createSession(com.hirelink.domain.auth.entity.AuthProvider.KAKAO,
-                "kakao-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com");
+                "kakao-subject", MemberRole.EMPLOYER, "re.fit303@gmail.com");
         social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
-                "student-subject", MemberRole.STUDENT, "sunny047069@gmail.com");
+                "student-subject", MemberRole.STUDENT, "re.fit303@gmail.com");
         assertThat(count("temporary_employer_business_demo")).isZero();
         when(nts.isActiveBusiness("3124578124")).thenReturn(false);
         String attempt = restart();
         assertThat(ocr(attempt).statusCode()).isEqualTo(200);
         assertThat(body(verifyBusiness(attempt, "3124578124")).path("valid").asBoolean()).isFalse();
         verify(nts).isActiveBusiness("3124578124");
+    }
+
+    @Test void formerDemoEmailCannotRegisterBypassOrResetEvenWithStaleIdentity() throws Exception {
+        jdbc.update("update user_account set email='sunny047069@gmail.com' where id=?", userId);
+        jdbc.update("insert into auth_account(user_id,provider,provider_user_id) values (?,'GOOGLE','former-demo-subject')", userId);
+        social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
+                "former-demo-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com", "former-refresh");
+        assertThat(count("temporary_employer_business_demo")).isZero();
+
+        jdbc.update("insert into temporary_employer_business_demo(provider_user_id,refresh_token) values (?,?)",
+                "former-demo-subject", cipher.encrypt("former-refresh", "employer-demo:GOOGLE:former-demo-subject"));
+        when(nts.isActiveBusiness("3124578124")).thenReturn(false);
+        String attempt = restart();
+        assertThat(ocr(attempt).statusCode()).isEqualTo(200);
+        assertThat(body(verifyBusiness(attempt, "3124578124")).path("valid").asBoolean()).isFalse();
+        verify(nts).isActiveBusiness("3124578124");
+
+        var command = new TemporaryEmployerDemoReset(source, identity -> {
+            throw new AssertionError("Former demo account must not be unlinked");
+        });
+        assertThatThrownBy(() -> command.run(true)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Not the demo employer");
+        assertThat(jdbc.queryForObject("select count(*) from user_account where id=?", Long.class, userId)).isEqualTo(1);
     }
 
     @Test void registeredDemoSubjectDoesNotAuthorizeDifferentGoogleIdentity() throws Exception {
@@ -342,7 +365,7 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
         }
         assertThat(jdbc.queryForMap("select * from user_account where id=?", other.getId())).isEqualTo(before);
         assertThat(get(PATH).statusCode()).isEqualTo(401);
-        UserAccount next = new UserAccount("sunny047069@gmail.com", MemberRole.EMPLOYER);
+        UserAccount next = new UserAccount("re.fit303@gmail.com", MemberRole.EMPLOYER);
         next.verifyPhoneNumber("01000000000", Instant.now());
         users.saveAndFlush(next);
         userId = next.getId();
@@ -355,7 +378,7 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
 
     @Test void resetBeforeAccountCreationCleansExpiredDraftWithoutDeletingOtherUser() {
         social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
-                "new-demo-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com", "employer-refresh");
+                "new-demo-subject", MemberRole.EMPLOYER, "re.fit303@gmail.com", "employer-refresh");
         jdbc.update("update social_auth_session set expires_at=now()-interval '1 second'");
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var command = new TemporaryEmployerDemoReset(source, identity -> calls.incrementAndGet());
@@ -384,7 +407,7 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
         demoIdentity();
         String encrypted = jdbc.queryForObject("select refresh_token from temporary_employer_business_demo", String.class);
         social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
-                "employer-demo-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com");
+                "employer-demo-subject", MemberRole.EMPLOYER, "re.fit303@gmail.com");
         assertThat(jdbc.queryForObject("select refresh_token from temporary_employer_business_demo", String.class)).isEqualTo(encrypted);
         jdbc.update("update temporary_employer_business_demo set refresh_token=null");
         var command = new TemporaryEmployerDemoReset(source, identity -> { throw new AssertionError("Must not unlink"); });
@@ -409,7 +432,7 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
         var command = new TemporaryEmployerDemoReset(source, identity -> { throw new AssertionError("Must not unlink"); });
         jdbc.update("update user_account set email='other@example.com' where id=?", userId);
         assertThatThrownBy(() -> command.run(true)).hasMessageContaining("Not the demo employer");
-        jdbc.update("update user_account set email='sunny047069@gmail.com',role='STUDENT' where id=?", userId);
+        jdbc.update("update user_account set email='re.fit303@gmail.com',role='STUDENT' where id=?", userId);
         assertThatThrownBy(() -> command.run(true)).hasMessageContaining("Not the demo employer");
         jdbc.update("update user_account set role='EMPLOYER' where id=?", userId);
         jdbc.update("insert into auth_account(user_id,provider,provider_user_id) values (?,'KAKAO','extra')", userId);
@@ -443,10 +466,10 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
     }
 
     private void demoIdentity() {
-        jdbc.update("update user_account set email='sunny047069@gmail.com' where id=?", userId);
+        jdbc.update("update user_account set email='re.fit303@gmail.com' where id=?", userId);
         jdbc.update("insert into auth_account(user_id,provider,provider_user_id) values (?,'GOOGLE','employer-demo-subject')", userId);
         social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
-                "employer-demo-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com", "employer-refresh");
+                "employer-demo-subject", MemberRole.EMPLOYER, "re.fit303@gmail.com", "employer-refresh");
         assertThat(count("temporary_employer_business_demo")).isEqualTo(1);
     }
 
