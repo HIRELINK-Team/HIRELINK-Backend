@@ -404,6 +404,10 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
 
     @Test void signupResetDoesNotRequireOfflineTokenButExplicitUnlinkDoes() {
         demoIdentity();
+        jdbc.update("insert into user_term_agreement(user_id,term_type_id,is_agreed,agreed_at,term_version) select ?,id,true,now(),current_version from term_type where is_social_signup",userId);
+        jdbc.update("insert into phone_verification(user_id,phone_number,code_hash,expires_at) values (?,'01000000000','qa-hash',now()+interval '3 minutes')",userId);
+        assertThat(count("user_term_agreement")).isGreaterThan(0);
+        assertThat(count("phone_verification")).isEqualTo(1);
         String encrypted = jdbc.queryForObject("select refresh_token from temporary_employer_business_demo", String.class);
         social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
                 "employer-demo-subject", MemberRole.EMPLOYER, "re.fit303@gmail.com");
