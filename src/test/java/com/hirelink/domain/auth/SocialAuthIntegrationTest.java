@@ -62,7 +62,7 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@TestPropertySource(properties = {"auth.local.enabled=false", "auth.withdrawal.enabled=true", "auth.withdrawal.encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "auth.withdrawal.cleanup-initial-delay=3600000"})
+@TestPropertySource(properties = {"auth.local.enabled=false", "auth.withdrawal.enabled=true", "auth.withdrawal.employer-enabled=true", "auth.withdrawal.encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "auth.withdrawal.cleanup-initial-delay=3600000"})
 class SocialAuthIntegrationTest extends PostgreSQLIntegrationTest {
 
 	private static final ObjectMapper JSON = new ObjectMapper();
@@ -372,10 +372,11 @@ class SocialAuthIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 
-    @Test
-    void googleOfflineConsentCapturesEncryptedCredentialButNeverReturnsItToBrowser() throws Exception {
-        var member=socialMember("google", "with-refresh", null, MemberRole.STUDENT);
-        var query=authorization("google", "STUDENT");
+    @ParameterizedTest
+    @ValueSource(strings = {"STUDENT", "EMPLOYER"})
+    void googleOfflineConsentCapturesEncryptedCredentialButNeverReturnsItToBrowser(String role) throws Exception {
+        var member=socialMember("google", "with-refresh", null, MemberRole.valueOf(role));
+        var query=authorization("google", role);
         assertThat(query).containsEntry("access_type","offline").containsEntry("prompt","consent");
         String code=issueCode(query,"with-refresh",null,"valid");
         var callback=get("/api/auth/social/callback/google?code="+code+"&state="+query.get("state"));
