@@ -23,6 +23,15 @@ public record TemporaryRegistrationDemoResponse(
         @Schema(description = "시연용 허가일자", example = "2027-12-01", requiredMode = Schema.RequiredMode.REQUIRED)
         LocalDate permitDate,
         @Schema(description = "시연용 신고일. 발급일자와 동일", example = "2024-01-01", requiredMode = Schema.RequiredMode.REQUIRED)
-        LocalDate reportDate) {
+        LocalDate reportDate,
+        @Schema(description = "시연용 이름", example = "NGUYEN MINH AN", requiredMode = Schema.RequiredMode.REQUIRED)
+        String name,
+        @Schema(description = "시연용 국적 코드", example = "VN", requiredMode = Schema.RequiredMode.REQUIRED)
+        String nationalityCode,
+        @Schema(description = "시연용 체류자격", example = "D-2", requiredMode = Schema.RequiredMode.REQUIRED)
+        String visaCode,
+        @Schema(description = "표시용 가짜 외국인등록번호 전체. 가입 정보에 저장하거나 실제 진위 조회에 사용하지 않음",
+                example = "000101-5000000", pattern = "^[0-9]{6}-[5-8][0-9]{6}$", requiredMode = Schema.RequiredMode.REQUIRED)
+        String registrationNumber) {
     @Override public String toString() { return "TemporaryRegistrationDemoResponse[redacted]"; }
 }
