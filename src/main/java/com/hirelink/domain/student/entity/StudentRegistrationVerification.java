@@ -95,9 +95,10 @@ public class StudentRegistrationVerification {
 	public void verifyRenewalDocument(LocalDate expiry, Instant now, String payload) {
 		renewalDocumentExpiresOn = expiry; renewalDocumentVerifiedAt = now; renewalPayload = payload;
 	}
-	public void confirmRenewal(String nationality, String visaCode, LocalDate expiry, Instant documentTime) {
+	public void confirmRenewal(String nationality, String visaCode, LocalDate expiry, Instant documentTime, Instant registeredAt) {
 		this.nationality = nationality; this.visaCode = visaCode;
 		stayExpiresOn = expiry; cardVerifiedAt = renewalCardVerifiedAt; documentVerifiedAt = documentTime;
+		this.registeredAt = registeredAt;
 		clearRenewal();
 	}
 
@@ -121,6 +122,7 @@ public class StudentRegistrationVerification {
 	public LocalDate getBirthDate() { return birthDate; }
 	public String getVisaCode() { return visaCode; }
 	public LocalDate getStayExpiresOn() { return stayExpiresOn; }
+	public Instant getRegisteredAt() { return registeredAt; }
 	public Instant getCardVerifiedAt() { return cardVerifiedAt; }
 	public Instant getDocumentVerifiedAt() { return documentVerifiedAt; }
 }

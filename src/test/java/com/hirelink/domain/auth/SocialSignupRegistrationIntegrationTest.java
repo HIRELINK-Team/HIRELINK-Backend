@@ -739,6 +739,7 @@ class SocialSignupRegistrationIntegrationTest extends PostgreSQLIntegrationTest 
 		var consent = jdbc.queryForList("select term_type_id, is_agreed, agreed_at from social_auth_session_term_agreement order by term_type_id");
 		String code = sendPhoneCode();
 		assertThat(users.count()).isZero();
+		Instant beforeSignup = Instant.now().minusMillis(1);
 		HttpResponse<String> response = phoneConfirm(code);
 		assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
 		assertThat(JSON.readTree(response.body()).path("onboardingRequired").asBoolean()).isTrue();
@@ -754,6 +755,8 @@ class SocialSignupRegistrationIntegrationTest extends PostgreSQLIntegrationTest 
 		assertThat(JSON.readTree(status.body()).path("nextStep").asString()).isEqualTo("BASIC_INFORMATION");
 		assertThat(jdbc.queryForObject("select stay_expires_on from student_registration_verification", LocalDate.class)).isEqualTo(today);
 		assertThat(jdbc.queryForObject("select card_verified_at from student_registration_verification", Object.class)).isEqualTo(cardAt);
+		assertThat(jdbc.queryForObject("select registered_at from student_registration_verification", java.sql.Timestamp.class).toInstant())
+				.isBetween(beforeSignup, Instant.now().plusMillis(1));
 		assertThat(jdbc.queryForObject("select document_verified_at from student_registration_verification", Object.class)).isNull();
 		assertThat(jdbc.queryForList("select term_type_id, is_agreed, agreed_at from user_term_agreement order by term_type_id")).isEqualTo(consent);
 		for (String table : List.of("student_profile", "social_auth_session", "social_signup_registration", "phone_verification")) {

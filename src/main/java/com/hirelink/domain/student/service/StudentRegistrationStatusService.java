@@ -62,6 +62,6 @@ public class StudentRegistrationStatusService {
         var badge=badges.status(profile);
         return new RegistrationRenewalConfirmationResponse(profile.getUserAccount().getName(),registration.getNationality(),
                 registration.getVisaCode(),displayVisa(registration.getVisaCode(),program),program,registration.getStayExpiresOn(),
-                supported,supported?null:"현재 체류자격 또는 학업과정은 서비스 지원 대상이 아닙니다.",badge.active(),badge.issuedAt());
+                supported,supported?null:"현재 체류자격 또는 학업과정은 서비스 지원 대상이 아닙니다.",badge.active(),badge.issuedAt(),registration.getRegisteredAt());
     }
 }

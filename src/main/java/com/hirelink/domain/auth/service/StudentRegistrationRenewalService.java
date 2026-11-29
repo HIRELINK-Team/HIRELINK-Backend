@@ -158,7 +158,8 @@ public class StudentRegistrationRenewalService {
         String rawVisa=text(extracted,"visaCode");
         var program=status.studyProgram(profile);
         String visa=status.displayVisa(rawVisa,program);
-        registration.confirmRenewal(text(extracted,"nationalityCode"),rawVisa,expiry,documentTime);
+        registration.confirmRenewal(text(extracted,"nationalityCode"),rawVisa,expiry,documentTime,
+                Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         profile.getUserAccount().updateName(text(extracted,"name"));
         profile.updateVerifiedRegistration(text(extracted,"nationalityCode"),visa,expiry);
         if (status.supported(rawVisa,program)) { badges.issueIfEligible(profile,!wasActive); }
