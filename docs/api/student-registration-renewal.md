@@ -41,10 +41,15 @@
   "serviceSupported": false,
   "supportMessage": "현재 체류자격 또는 학업과정은 서비스 지원 대상이 아닙니다.",
   "active": false,
-  "issuedAt": "2026-11-23T00:00:00Z"
+  "issuedAt": "2026-11-23T00:00:00Z",
+  "registeredAt": "2026-11-29T03:00:00Z"
 }
 ```
 
+- 서류 관리 화면의 외국인등록증 등록일은 `registeredAt`을 사용한다. 최초 가입 시 등록증 인증 후 전화번호 인증 성공으로 계정이 생성될 때 저장된 시각을 반환한다. 갱신 최종 확인에 성공하면 해당 완료 시각으로 변경된다(UTC ISO 8601).
+- 앞면·뒷면·PDF 확인 또는 갱신 실패·중단은 등록일을 변경하지 않는다. 갱신 완료 응답과 이후 현재 정보 조회는 같은 `registeredAt`을 제공한다.
+- `issuedAt`은 배지의 마지막 발급 시각이다. 배지가 없어도 등록증의 `registeredAt`은 제공하며 배지 발급·재발급만으로 등록증 등록일이 바뀌지 않는다.
+- 기존 회원에게는 DB에 저장된 등록일을 그대로 제공한다. 이번 배포 전에 완료된 과거 갱신 시각을 소급 복원하지 않는다.
 - `registrationVisaCode`는 인증 기록의 원문 코드다. `visaCode`는 D-2와 저장된 지원 학업과정을 조합한 코드이며, 그 외에는 원문이다.
 - `serviceSupported`는 원문 D-2와 지원 학업과정 조합 여부다. 기존 학업과정이 없으면 false이며 세부 코드를 임의로 만들지 않는다.
 - 갱신의 최종 확인 응답은 기존 `active`·`issuedAt`·`stayExpirationDate`를 유지하며 새 정보 필드를 추가한다.
@@ -72,6 +77,7 @@
 
 ## 설정·Flyway·검증
 
+- 기존 `student_registration_verification.registered_at` 컬럼을 사용하며 신규 DB 마이그레이션은 없다.
 - 기존 `REGISTRATION_VERIFICATION_ENABLED`, `REGISTRATION_ENCRYPTION_KEY`, `APICK_API_KEY` 및 OCR 설정을 사용한다. 신규 비밀키는 없다. 현재 정보·안내 조회에는 외부 OCR/진위 호출이 없다.
 - Flyway V33은 기존 갱신 임시 컬럼과 만료 인덱스를 유지한다.
 - V36은 인증 기록에 `expiry_notice_dates` JSONB 배열을 추가한다. 기존 회원은 빈 이력으로 시작하며 기존 확정값은 변경하지 않는다.

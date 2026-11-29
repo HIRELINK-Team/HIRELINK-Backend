@@ -64,8 +64,8 @@ public class StudentRegistrationRenewalController {
         return ResponseEntity.ok().header("Cache-Control","no-store").body(service.stayDocument(Long.valueOf(jwt.getSubject()),renewalId,file));
     }
     @PostMapping("/{renewalId}/confirm")
-    @Operation(summary="갱신 결과 최종 확인",description="renewalId만 받으며 수정한 추출값을 받지 않는다. 한국 날짜 기준 만료일 당일까지 유효하다. 성공할 때 이름·국적·체류자격·만료일을 함께 갱신한다. D-10 등 지원 대상이 아니어도 인증된 새 정보를 저장하고 serviceSupported=false로 안내한다. 학업과정은 변경하지 않고 D-2일 때만 기존 과정과 조합한다. 지원 대상이며 이미 최종 등록된 세 서류가 있으면 기존 기준으로 배지를 발급/재발급한다. 세 서류 재제출은 필요 없다. 실패하면 기존 최종 값과 배지를 유지한다. 배지 회수·추천 및 지원 제한 연결은 이 API에서 실행하지 않는다.")
-    @ApiResponse(responseCode="200",description="최종 등록증 정보·서비스 지원 여부·기존 기준의 배지 상태",content=@Content(schema=@Schema(implementation=RegistrationRenewalConfirmationResponse.class)))
+    @Operation(summary="갱신 결과 최종 확인",description="renewalId만 받으며 수정한 추출값을 받지 않는다. 한국 날짜 기준 만료일 당일까지 유효하다. 성공할 때 이름·국적·체류자격·만료일과 등록일(registeredAt)을 함께 갱신한다. registeredAt은 최종 확인 완료 시각이며 배지 발급 시각(issuedAt)과 다르다. D-10 등 지원 대상이 아니어도 인증된 새 정보를 저장하고 serviceSupported=false로 안내한다. 학업과정은 변경하지 않고 D-2일 때만 기존 과정과 조합한다. 지원 대상이며 이미 최종 등록된 세 서류가 있으면 기존 기준으로 배지를 발급/재발급한다. 세 서류 재제출은 필요 없다. 실패하면 기존 최종 값과 배지를 유지한다. 배지 회수·추천 및 지원 제한 연결은 이 API에서 실행하지 않는다.")
+    @ApiResponse(responseCode="200",description="최종 등록증 정보·서비스 지원 여부·기존 기준의 배지 상태",content=@Content(mediaType="application/json",schema=@Schema(implementation=RegistrationRenewalConfirmationResponse.class)))
     public ResponseEntity<RegistrationRenewalConfirmationResponse> confirm(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID renewalId) {
         return ResponseEntity.ok().header("Cache-Control","no-store").body(service.confirm(Long.valueOf(jwt.getSubject()),renewalId));
     }
