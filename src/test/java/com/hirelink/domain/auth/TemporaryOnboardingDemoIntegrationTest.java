@@ -121,6 +121,10 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(JSON.readTree(response.body()).path("reportDate").asString()).isEqualTo("2024-01-01");
         assertThat(JSON.readTree(response.body()).path("permitDate").asString()).isEqualTo("2027-12-01");
         assertThat(JSON.readTree(response.body()).path("serialNumber").asString()).isEqualTo("00000000001");
+        assertThat(JSON.readTree(response.body()).path("name").asString()).isEqualTo("NGUYEN MINH AN");
+        assertThat(JSON.readTree(response.body()).path("nationalityCode").asString()).isEqualTo("VN");
+        assertThat(JSON.readTree(response.body()).path("visaCode").asString()).isEqualTo("D-2");
+        assertThat(JSON.readTree(response.body()).path("registrationNumber").asString()).isEqualTo("000101-5000000");
         Object time=jdbc.queryForObject("select card_verified_at from social_signup_registration",Object.class);
         jdbc.update("update social_signup_registration set stay_expires_on='2026-08-31'");
         var refreshed=send("POST",DEMO,null,null,true);
@@ -136,10 +140,21 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertError(send("POST",DEMO,null,null,true),401,"INVALID_SOCIAL_SESSION");
     }
 
-    @Test void missingOfflineConsentRequiresDemoLogin() throws Exception {
-        demoSession(null); agree();
-        assertError(send("POST",DEMO,null,null,true),409,"DEMO_GOOGLE_REAUTH_REQUIRED");
-        assertThat(count("social_signup_registration")).isZero();
+    @Test void ordinaryGoogleSignupCanPrepareDemoWithoutResetPermission() throws Exception {
+        demoSession(null);
+        assertThat(JSON.readTree(send("GET",DEMO,null,null,true).body()).path("available").asBoolean()).isTrue();
+        assertError(send("POST",DEMO,null,null,true),400,"REQUIRED_TERMS_NOT_AGREED");
+        agree();
+        var response=send("POST",DEMO,null,null,true);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(JSON.readTree(response.body()).path("registrationNumber").asString()).isEqualTo("000101-5000000");
+        assertThat(count("social_signup_registration")).isEqualTo(1);
+        assertThat(count("temporary_onboarding_demo")).isZero();
+        assertThat(count("user_account")).isZero();
+        String payload=jdbc.queryForObject("select front_payload from social_signup_registration",String.class);
+        String hash=jdbc.queryForObject("select token_hash from social_auth_session",String.class);
+        assertThat(JSON.readTree(cipher.decrypt(payload,hash)).has("registrationNumber")).isFalse();
+        verifyNoInteractions(ocr,apick,sms);
     }
 
     @Test void loginRequestsOfflineConsentOnlyOnDemoStartAndSwaggerDescribesContract() throws Exception {
@@ -160,6 +175,10 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(properties.path("reportDate").path("example").asString()).isEqualTo("2024-01-01");
         assertThat(properties.path("permitDate").path("example").asString()).isEqualTo("2027-12-01");
         assertThat(properties.path("serialNumber").path("type").asString()).isEqualTo("string");
+        assertThat(properties.path("name").path("example").asString()).isEqualTo("NGUYEN MINH AN");
+        assertThat(properties.path("nationalityCode").path("example").asString()).isEqualTo("VN");
+        assertThat(properties.path("visaCode").path("example").asString()).isEqualTo("D-2");
+        assertThat(properties.path("registrationNumber").path("example").asString()).isEqualTo("000101-5000000");
         assertThat(doc.path("components").path("schemas").path("RegistrationVerificationResponse").path("properties").has("permitDate")).isFalse();
     }
 
