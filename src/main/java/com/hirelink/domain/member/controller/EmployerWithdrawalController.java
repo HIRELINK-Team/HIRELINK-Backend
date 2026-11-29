@@ -37,7 +37,7 @@ public class EmployerWithdrawalController {
         this.processor=processor; this.secure=secure;
     }
 
-    @PostMapping
+    @PostMapping(produces="application/json")
     @Operation(summary="사업주 탈퇴 신청", description="confirmed=true, retainForRecovery 명시, reasons 하나 이상 필수. "
             +"30일 보관 동의 시 신청 시각부터 30일이 지나기 전까지 새 동일 소셜 로그인으로 복구한다. 미동의 시 즉시 복구 불가이며 최종 정리를 시도한다. "
             +"두 경우 모두 모든 로그인 토큰을 무효화한다. 외부 연결 해제 실패는 202로 응답하고 백그라운드에서 재시도한다. "

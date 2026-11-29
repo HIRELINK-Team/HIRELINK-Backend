@@ -47,7 +47,8 @@ public class EmployerWithdrawalFinalizer {
         for (var account : connections) {
             unlink.unlink(account);
             sessions.deleteByIdentity(account.getProvider().name(),account.getProviderUserId());
-            cleanup.clearTemporaryDemoIdentity(account.getProvider().name(),account.getProviderUserId());
+            cleanup.clearIdentityData(account.getProvider().name(),account.getProviderUserId(),
+                    hash(account.getProvider().name()+":"+account.getProviderUserId()));
         }
         now=Instant.now(clock);
         cleanup.purge(userId,now);

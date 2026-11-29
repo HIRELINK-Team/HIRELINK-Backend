@@ -19,7 +19,8 @@ public class EmployerWithdrawalCleanupRepository {
             """, Boolean.class, userId));
     }
 
-    public void clearTemporaryDemoIdentity(String provider, String subject) {
+    public void clearIdentityData(String provider, String subject, String identityHash) {
+        jdbc.update("delete from phone_verification_send_attempt where signup_identity=?", identityHash);
         if ("GOOGLE".equals(provider)) {
             jdbc.update("delete from temporary_employer_business_demo where provider_user_id=?", subject);
         }
