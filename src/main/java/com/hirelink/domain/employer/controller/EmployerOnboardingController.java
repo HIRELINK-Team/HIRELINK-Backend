@@ -78,7 +78,7 @@ public class EmployerOnboardingController {
     }
 
     @PostMapping(value = "/business-registration/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "온보딩 사업자번호 상태 확인", description = "현재 시도의 등록증 OCR 성공 후, 사용자가 확인·수정한 번호로 국세청 상태 조회를 수행한다. 진위 확인 API는 호출하지 않는다. 계속사업이면 valid=true와 인증 이력을 저장한다. 휴업·폐업·미등록은 valid=false다. 실패·불일치 결과는 이전 인증을 무효화한다. 인증 후 번호를 수정하면 이 API로 다시 인증해야 한다.")
+    @Operation(summary = "온보딩 사업자번호 상태 확인", description = "현재 시도의 등록증 OCR 성공 후, 사용자가 확인·수정한 번호로 국세청 상태 조회를 수행한다. 진위 확인 API는 호출하지 않는다. 계속사업이면 valid=true와 인증 이력을 저장한다. 휴업·폐업·미등록은 valid=false다. 실패·불일치 결과는 이전 인증을 무효화한다. 인증 후 번호를 수정하면 이 API로 다시 인증해야 한다. 임시 시연: 서버에 지정된 Google 사업주 계정과 샘플 번호 312-45-78124 조합만 국세청 호출 없이 valid=true를 반환한다. 실제 업로드·OCR 성공은 동일하게 필수다.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "사업자 상태", content = @Content(schema = @Schema(implementation = BusinessRegistrationVerifyResponse.class))),
         @ApiResponse(responseCode = "409", description = "OCR 미완료, 전화번호 미인증, 완료 또는 시도 만료·불일치", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
@@ -91,7 +91,7 @@ public class EmployerOnboardingController {
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "사업주 온보딩 최종 저장", description = "현재 로그인·시도·전화번호 인증·등록증 OCR·최종 사업자번호 인증을 검사하고 국세청 상태를 다시 조회한다. 프로필(이름·유입 경로), 사업장, 완료 시각을 한 트랜잭션으로 저장한다. 실패 시 기존 계정·전화번호·약관은 유지하고 이번 프로필·사업장 변경은 모두 롤백한다. 성공한 시도는 소모되며 재제출은 409다. 기존 부분 등록 프로필은 성공 시 갱신한다. 기존 완료 회원은 다시 온보딩하지 않는다.")
+    @Operation(summary = "사업주 온보딩 최종 저장", description = "현재 로그인·시도·전화번호 인증·등록증 OCR·최종 사업자번호 인증을 검사하고 국세청 상태를 다시 조회한다. 프로필(이름·유입 경로), 사업장, 완료 시각을 한 트랜잭션으로 저장한다. 실패 시 기존 계정·전화번호·약관은 유지하고 이번 프로필·사업장 변경은 모두 롤백한다. 성공한 시도는 소모되며 재제출은 409다. 기존 부분 등록 프로필은 성공 시 갱신한다. 기존 완료 회원은 다시 온보딩하지 않는다. 임시 시연 계정·샘플 번호 조합은 최종 저장에서도 시연 자격을 다시 검사하며 국세청 호출을 생략한다. 일반 계정·다른 번호는 기존 상태 조회를 수행한다.")
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "온보딩 완료", content = @Content(schema = @Schema(implementation = EmployerOnboardingCompleteResponse.class))),
         @ApiResponse(responseCode = "400", description = "입력 오류 또는 계속사업 상태가 아님", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),

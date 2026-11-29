@@ -35,9 +35,12 @@ public class WorkplaceService {
 	private final WorkplaceRepository workplaceRepository;
 	private final BusinessTypeRepository businessTypeRepository;
 	private final NtsBusinessRegistrationClient ntsClient;
+    private final com.hirelink.domain.employer.service.TemporaryEmployerBusinessDemo demo;
 
 	public WorkplaceService(UserAccountRepository userAccountRepository, WorkplaceRepository workplaceRepository,
-			BusinessTypeRepository businessTypeRepository, NtsBusinessRegistrationClient ntsClient) {
+			BusinessTypeRepository businessTypeRepository, NtsBusinessRegistrationClient ntsClient,
+            com.hirelink.domain.employer.service.TemporaryEmployerBusinessDemo demo) {
+        this.demo = demo;
 		this.userAccountRepository = userAccountRepository;
 		this.workplaceRepository = workplaceRepository;
 		this.businessTypeRepository = businessTypeRepository;
@@ -46,14 +49,24 @@ public class WorkplaceService {
 
 	@Transactional
 	public WorkplaceDetailResponse createWorkplace(Long userId, WorkplaceCreateRequest request) {
-		UserAccount user = validateEmployer(userId);
-		String number = request.getBusinessRegistrationNumber().replace("-", "");
+		return createWorkplace(userId, request, false);
+    }
+
+    // 온보딩 서비스가 현재 시도의 OCR·번호 인증을 확인한 뒤에만 호출한다.
+    @Transactional
+    public WorkplaceDetailResponse createOnboardingWorkplace(Long userId, WorkplaceCreateRequest request) {
+        return createWorkplace(userId, request, true);
+    }
+
+    private WorkplaceDetailResponse createWorkplace(Long userId, WorkplaceCreateRequest request, boolean onboarding) {
+        UserAccount user = validateEmployer(userId);
+        String number = request.getBusinessRegistrationNumber().replace("-", "");
 		if (workplaceRepository.existsByBusinessRegistrationNumberIn(List.of(number, formatBusinessRegistrationNumber(number)))) {
 			throw new DuplicateBusinessRegistrationException();
 		}
 		BusinessType businessType = businessTypeRepository.findById(request.getBusinessTypeId())
 				.orElseThrow(BusinessTypeNotFoundException::new);
-		if (!ntsClient.isActiveBusiness(number)) {
+		if (!(onboarding && demo.allows(user, number)) && !ntsClient.isActiveBusiness(number)) {
 			throw new InvalidWorkplaceException("현재 영업 중인 사업자등록번호만 등록할 수 있습니다.");
 		}
 		Workplace workplace = new Workplace(user, request.getWorkplaceName(), null,

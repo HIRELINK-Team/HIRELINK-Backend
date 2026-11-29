@@ -50,6 +50,7 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
     @Autowired UserAccountRepository users;
     @Autowired TokenService tokens;
     @Autowired EmployerOnboardingService service;
+    @Autowired com.hirelink.domain.auth.service.SocialAuthService social;
     @MockitoBean PaddleOcrClient paddle;
     @MockitoBean NtsBusinessRegistrationClient nts;
     private final HttpClient client = HttpClient.newHttpClient();
@@ -57,7 +58,7 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
     private String token;
 
     @BeforeEach void prepare() {
-        jdbc.execute("truncate table employer_onboarding_attempt, user_account, social_auth_session restart identity cascade");
+        jdbc.execute("truncate table temporary_employer_business_demo, employer_onboarding_attempt, user_account, social_auth_session restart identity cascade");
         UserAccount user = new UserAccount("employer@example.com", MemberRole.EMPLOYER);
         user.verifyPhoneNumber("01000000000", Instant.now());
         users.saveAndFlush(user);
@@ -214,9 +215,110 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
         var operation = doc.path("paths").path(PATH).path("post");
         assertThat(operation.path("responses").has("201")).isTrue();
         assertThat(operation.path("responses").has("409")).isTrue();
-        assertThat(operation.path("description").asString()).contains("한 트랜잭션", "국세청 상태를 다시 조회");
+        assertThat(operation.path("description").asString()).contains("한 트랜잭션", "국세청 상태를 다시 조회", "임시 시연 계정");
         assertThat(operation.path("parameters").toString()).contains("X-Onboarding-Attempt");
         assertThat(doc.path("components").path("schemas").path("WorkplaceDetailResponse").path("properties").has("workplaceAddressDetail")).isTrue();
+    }
+
+    @Test void demoRequiresUploadAndVerificationThenCompletesWithoutNts() throws Exception {
+        demoIdentity();
+        when(nts.isActiveBusiness(anyString())).thenThrow(new BusinessRegistrationLookupException());
+        doReturn(new BusinessRegistrationOcrResponse("312-45-78124", null)).when(paddle).recognize(any(), anyString());
+        String attempt = restart();
+        assertError(verifyBusiness(attempt, "3124578124"), 409, "BUSINESS_DOCUMENT_REQUIRED");
+        assertError(post(PATH, attempt, payload("3124578124")), 409, "BUSINESS_DOCUMENT_REQUIRED");
+        assertThat(ocr(attempt).statusCode()).isEqualTo(200);
+        assertError(post(PATH, attempt, payload("3124578124")), 409, "BUSINESS_VERIFICATION_REQUIRED");
+        assertThat(body(verifyBusiness(attempt, "312-45-78124")).path("valid").asBoolean()).isTrue();
+        assertThat(post(PATH, attempt, payload("3124578124")).statusCode()).isEqualTo(201);
+        verifyNoInteractions(nts);
+        verify(paddle).recognize(any(), anyString());
+        assertThat(jdbc.queryForObject("select business_registration_number from workplace", String.class)).isEqualTo("3124578124");
+        assertThat(jdbc.queryForObject("select business_registration_file_key from workplace", String.class)).isNull();
+        assertThat(body(get(PATH)).path("status").asString()).isEqualTo("COMPLETED");
+    }
+
+    @Test void sampleNumberOnOrdinaryAccountStillUsesNts() throws Exception {
+        when(nts.isActiveBusiness("3124578124")).thenReturn(false);
+        String attempt = restart();
+        assertThat(ocr(attempt).statusCode()).isEqualTo(200);
+        assertThat(body(verifyBusiness(attempt, "3124578124")).path("valid").asBoolean()).isFalse();
+        verify(nts).isActiveBusiness("3124578124");
+        assertError(post(PATH, attempt, payload("3124578124")), 409, "BUSINESS_VERIFICATION_REQUIRED");
+    }
+
+    @Test void demoOtherNumbersAndLegacyApisKeepNtsChecks() throws Exception {
+        demoIdentity();
+        when(nts.isActiveBusiness(anyString())).thenReturn(false);
+        String attempt = restart();
+        assertThat(ocr(attempt).statusCode()).isEqualTo(200);
+        assertThat(body(verifyBusiness(attempt, "1234567890")).path("valid").asBoolean()).isFalse();
+        verify(nts).isActiveBusiness("1234567890");
+        assertThat(body(post("/api/workplaces/business-registration/verify", null,
+                Map.of("businessRegistrationNumber", "3124578124"))).path("valid").asBoolean()).isFalse();
+        jdbc.update("insert into employer_profile(id) values (?)", userId);
+        assertThat(post("/api/workplaces", null, payload("3124578124").get("workplace")).statusCode()).isEqualTo(400);
+        verify(nts, times(2)).isActiveBusiness("3124578124");
+        assertThat(count("workplace")).isZero();
+    }
+
+    @Test void demoFinalSaveRechecksIdentityInsteadOfTrustingPriorVerification() throws Exception {
+        demoIdentity();
+        String attempt = restart();
+        assertThat(ocr(attempt).statusCode()).isEqualTo(200);
+        assertThat(body(verifyBusiness(attempt, "3124578124")).path("valid").asBoolean()).isTrue();
+        jdbc.update("delete from temporary_employer_business_demo");
+        when(nts.isActiveBusiness("3124578124")).thenReturn(false);
+        assertThat(post(PATH, attempt, payload("3124578124")).statusCode()).isEqualTo(400);
+        assertThat(count("workplace")).isZero();
+        assertThat(count("employer_profile")).isZero();
+        verify(nts).isActiveBusiness("3124578124");
+    }
+
+    @Test void demoFailedOcrAndExpiredAttemptCannotBeBypassed() throws Exception {
+        demoIdentity();
+        String attempt = restart();
+        when(paddle.recognize(any(), anyString())).thenThrow(new UnreadableBusinessRegistrationException());
+        assertError(ocr(attempt), 422, "UNREADABLE_BUSINESS_REGISTRATION");
+        assertError(verifyBusiness(attempt, "3124578124"), 409, "BUSINESS_DOCUMENT_REQUIRED");
+        jdbc.update("update employer_onboarding_attempt set expires_at=now()-interval '1 second'");
+        assertError(verifyBusiness(attempt, "3124578124"), 409, "EMPLOYER_ONBOARDING_RESTART_REQUIRED");
+        verifyNoInteractions(nts);
+    }
+
+    @Test void matchingLocalEmailAndUnverifiedGoogleEmailDoNotEnableDemo() throws Exception {
+        jdbc.update("update user_account set email='sunny047069@gmail.com' where id=?", userId);
+        jdbc.update("insert into auth_account(user_id,provider,provider_user_id) values (?,'LOCAL','demo-local')", userId);
+        social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
+                "unverified-subject", MemberRole.EMPLOYER, null);
+        social.createSession(com.hirelink.domain.auth.entity.AuthProvider.KAKAO,
+                "kakao-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com");
+        social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
+                "student-subject", MemberRole.STUDENT, "sunny047069@gmail.com");
+        assertThat(count("temporary_employer_business_demo")).isZero();
+        when(nts.isActiveBusiness("3124578124")).thenReturn(false);
+        String attempt = restart();
+        assertThat(ocr(attempt).statusCode()).isEqualTo(200);
+        assertThat(body(verifyBusiness(attempt, "3124578124")).path("valid").asBoolean()).isFalse();
+        verify(nts).isActiveBusiness("3124578124");
+    }
+
+    @Test void registeredDemoSubjectDoesNotAuthorizeDifferentGoogleIdentity() throws Exception {
+        demoIdentity();
+        jdbc.update("update auth_account set provider_user_id='other-subject' where user_id=?", userId);
+        when(nts.isActiveBusiness("3124578124")).thenReturn(false);
+        String attempt = restart();
+        assertThat(ocr(attempt).statusCode()).isEqualTo(200);
+        assertThat(body(verifyBusiness(attempt, "3124578124")).path("valid").asBoolean()).isFalse();
+        verify(nts).isActiveBusiness("3124578124");
+    }
+
+    private void demoIdentity() {
+        jdbc.update("update user_account set email='sunny047069@gmail.com' where id=?", userId);
+        jdbc.update("insert into auth_account(user_id,provider,provider_user_id) values (?,'GOOGLE','employer-demo-subject')", userId);
+        social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
+                "employer-demo-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com");
+        assertThat(count("temporary_employer_business_demo")).isEqualTo(1);
     }
 
     private String ready() throws Exception {
