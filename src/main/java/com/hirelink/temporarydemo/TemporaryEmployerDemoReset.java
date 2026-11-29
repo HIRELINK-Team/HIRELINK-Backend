@@ -44,7 +44,11 @@ public class TemporaryEmployerDemoReset {
                     or exists (select 1 from social_auth_session s where s.provider='GOOGLE'
                         and s.provider_user_id=d.provider_user_id and lower(s.email)=lower(?))
                     """,String.class,TemporaryEmployerBusinessDemo.EMAIL,TemporaryEmployerBusinessDemo.EMAIL);
-            if(subjects.isEmpty()) return "No designated demo account or signup draft found; nothing changed.";
+            if(subjects.isEmpty()) {
+                require(count("select count(*) from user_account where lower(email)=lower(?)",TemporaryEmployerBusinessDemo.EMAIL)==0,
+                        "Designated account exists but verified demo identity is missing. Sign in once from the employer Google login page and retry --check.");
+                return "No designated demo account or signup draft found; nothing changed.";
+            }
             require(subjects.size()==1,"Ambiguous employer demo identity. Reset stopped.");
             String subject=subjects.get(0);
             jdbc.queryForObject("select true from pg_advisory_xact_lock(2,hashtext(?))",Boolean.class,
