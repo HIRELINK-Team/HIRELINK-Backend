@@ -29,7 +29,7 @@ public class Workplace {
 	@JoinColumn(name = "employer_user_id", nullable = false)
 	private UserAccount employerUser;
 
-	@Column(name = "workplace_name", nullable = false, length = 150)
+	@Column(name = "workplace_name", length = 150)
 	private String workplaceName;
 
 	@Column(name = "representative_name", length = 100)
@@ -38,14 +38,14 @@ public class Workplace {
 	@Column(name = "business_registration_file_key", length = 500)
 	private String businessRegistrationFileKey;
 
-	@Column(name = "business_registration_number", nullable = false, length = 20)
+	@Column(name = "business_registration_number", length = 20)
 	private String businessRegistrationNumber;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "business_type_id", nullable = false)
 	private BusinessType businessType;
 
-	@Column(name = "workplace_address", nullable = false, length = 1001)
+	@Column(name = "workplace_address", length = 1001)
     private String workplaceAddress;
 
     @Column(name = "workplace_base_address", length = 500)
@@ -54,13 +54,13 @@ public class Workplace {
     @Column(name = "workplace_address_detail", length = 500)
     private String workplaceAddressDetail;
 
-	@Column(nullable = false, precision = 10, scale = 7)
+	@Column(precision = 10, scale = 7)
 	private BigDecimal latitude;
 
-	@Column(nullable = false, precision = 10, scale = 7)
+	@Column(precision = 10, scale = 7)
 	private BigDecimal longitude;
 
-	@Column(name = "employee_count_range", nullable = false, length = 20)
+	@Column(name = "employee_count_range", length = 20)
 	private String employeeCountRange;
 
 	protected Workplace() {

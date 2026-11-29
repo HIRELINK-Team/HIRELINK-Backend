@@ -35,6 +35,7 @@ jwt:
 auth:
   withdrawal:
     enabled: ${STUDENT_WITHDRAWAL_ENABLED:false}
+    employer-enabled: ${EMPLOYER_WITHDRAWAL_ENABLED:false}
     encryption-key: ${SOCIAL_TOKEN_ENCRYPTION_KEY:}
     kakao-admin-key: ${KAKAO_ADMIN_KEY:}
   local:
