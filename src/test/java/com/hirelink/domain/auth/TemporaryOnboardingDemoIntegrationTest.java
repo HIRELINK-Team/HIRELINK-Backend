@@ -146,6 +146,20 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
                 .isEqualTo("#/components/schemas/RegistrationVerificationResponse");
     }
 
+    @Test void employerDemoRequestsOfflineConsentWithoutChangingNormalEmployerLogin() throws Exception {
+        var start=send("GET","/api/auth/social/demo/employer/google",null,null,true);
+        assertThat(start.statusCode()).isEqualTo(302);
+        String location=start.headers().firstValue("Location").orElseThrow();
+        assertThat(location).contains("role=EMPLOYER", "employerOnboardingDemo=true");
+        var authorization=send("GET",location,null,null,true);
+        assertThat(authorization.statusCode()).isEqualTo(302);
+        assertThat(authorization.headers().firstValue("Location").orElseThrow()).contains("access_type=offline","prompt=consent");
+        var normal=send("GET","/api/auth/social/authorize/google?role=EMPLOYER",null,null,true);
+        assertThat(normal.headers().firstValue("Location").orElseThrow()).doesNotContain("access_type=offline");
+        var doc=JSON.readTree(send("GET","/v3/api-docs",null,null,true).body());
+        assertThat(doc.path("paths").path("/api/auth/social/demo/employer/google").has("get")).isTrue();
+    }
+
     @Test void phoneAndOnboardingStillRequiredAndResetAllowsFreshSignup() throws Exception {
         String access=createDemoAccount();
         var onboarding=send("POST","/api/students/me/onboarding",FULL_REQUEST,access,true);

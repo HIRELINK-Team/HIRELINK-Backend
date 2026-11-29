@@ -34,6 +34,8 @@ import com.hirelink.support.PostgreSQLIntegrationTest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.hirelink.temporarydemo.TemporaryEmployerDemoReset;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -44,9 +46,12 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     @DynamicPropertySource static void properties(DynamicPropertyRegistry registry) {
         registry.add("jwt.secret", () -> Base64.getEncoder().encodeToString(new byte[32]));
+        registry.add("registration-verification.encryption-key", () -> Base64.getEncoder().encodeToString(new byte[32]));
     }
     @LocalServerPort int port;
     @Autowired JdbcTemplate jdbc;
+    @Autowired javax.sql.DataSource source;
+    @Autowired com.hirelink.domain.auth.service.RegistrationCipher cipher;
     @Autowired UserAccountRepository users;
     @Autowired TokenService tokens;
     @Autowired EmployerOnboardingService service;
@@ -313,11 +318,135 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
         verify(nts).isActiveBusiness("3124578124");
     }
 
+    @Test void resetRemovesCompletedEmployerButPreservesOtherMembersAndCanRepeat() throws Exception {
+        completeDemo();
+        long oldId = userId;
+        var other = users.saveAndFlush(new UserAccount("unrelated@example.com", MemberRole.STUDENT));
+        var before = jdbc.queryForMap("select * from user_account where id=?", other.getId());
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var command = new TemporaryEmployerDemoReset(source, identity -> {
+            assertThat(identity.encryptedRefreshToken()).doesNotContain("employer-refresh");
+            assertThat(cipher.decrypt(identity.encryptedRefreshToken(), "employer-demo:GOOGLE:" + identity.subject())).isEqualTo("employer-refresh");
+            assertThat(jdbc.queryForObject("select count(*) from user_account where id=?", Long.class, oldId)).isZero();
+            calls.incrementAndGet();
+        });
+        assertThat(command.run(false)).startsWith("CHECK OK");
+        assertThat(count("workplace")).isEqualTo(1);
+        assertThat(calls.get()).isZero();
+        assertThat(command.run(true)).startsWith("RESET COMPLETE");
+        assertThat(calls.get()).isEqualTo(1);
+        assertThat(command.run(true)).contains("nothing changed");
+        assertThat(calls.get()).isEqualTo(1);
+        for (String table : List.of("employer_profile", "workplace", "employer_onboarding_attempt", "auth_account", "refresh_token", "temporary_employer_business_demo", "social_auth_session")) {
+            assertThat(count(table)).as(table).isZero();
+        }
+        assertThat(jdbc.queryForMap("select * from user_account where id=?", other.getId())).isEqualTo(before);
+        assertThat(get(PATH).statusCode()).isEqualTo(401);
+        UserAccount next = new UserAccount("sunny047069@gmail.com", MemberRole.EMPLOYER);
+        next.verifyPhoneNumber("01000000000", Instant.now());
+        users.saveAndFlush(next);
+        userId = next.getId();
+        token = tokens.issueTokens(next).accessToken();
+        assertThat(userId).isNotEqualTo(oldId);
+        completeDemo();
+        assertThat(count("workplace")).isEqualTo(1);
+        assertThat(body(get(PATH)).path("status").asString()).isEqualTo("COMPLETED");
+    }
+
+    @Test void resetBeforeAccountCreationCleansExpiredDraftWithoutDeletingOtherUser() {
+        social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
+                "new-demo-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com", "employer-refresh");
+        jdbc.update("update social_auth_session set expires_at=now()-interval '1 second'");
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var command = new TemporaryEmployerDemoReset(source, identity -> calls.incrementAndGet());
+        assertThat(command.run(false)).contains("signup drafts");
+        assertThat(command.run(true)).startsWith("RESET COMPLETE");
+        assertThat(count("social_auth_session")).isZero();
+        assertThat(count("temporary_employer_business_demo")).isZero();
+        assertThat(count("user_account")).isEqualTo(1);
+        assertThat(calls.get()).isEqualTo(1);
+    }
+
+    @Test void unlinkFailureRollsBackEmployerWorkplaceAndLoginData() throws Exception {
+        completeDemo();
+        var member = jdbc.queryForMap("select * from user_account where id=?", userId);
+        var workplace = jdbc.queryForMap("select * from workplace");
+        var command = new TemporaryEmployerDemoReset(source, identity -> { throw new IllegalStateException("mock unlink failed"); });
+        assertThatThrownBy(() -> command.run(true)).hasMessageContaining("mock unlink failed");
+        assertThat(jdbc.queryForMap("select * from user_account where id=?", userId)).isEqualTo(member);
+        assertThat(jdbc.queryForMap("select * from workplace")).isEqualTo(workplace);
+        assertThat(count("temporary_employer_business_demo")).isEqualTo(1);
+        assertThat(count("auth_account")).isEqualTo(1);
+        assertThat(count("refresh_token")).isGreaterThan(0);
+    }
+
+    @Test void resetRequiresOfflineTokenAndPreservesItAcrossOrdinaryRelogin() {
+        demoIdentity();
+        String encrypted = jdbc.queryForObject("select refresh_token from temporary_employer_business_demo", String.class);
+        social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
+                "employer-demo-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com");
+        assertThat(jdbc.queryForObject("select refresh_token from temporary_employer_business_demo", String.class)).isEqualTo(encrypted);
+        jdbc.update("update temporary_employer_business_demo set refresh_token=null");
+        var command = new TemporaryEmployerDemoReset(source, identity -> { throw new AssertionError("Must not unlink"); });
+        assertThatThrownBy(() -> command.run(false)).hasMessageContaining("reset permission missing");
+        assertThatThrownBy(() -> command.run(true)).hasMessageContaining("reset permission missing");
+        assertThat(count("user_account")).isEqualTo(1);
+    }
+
+    @Test void resetStopsBeforeUnlinkIfJobPostingExists() throws Exception {
+        completeDemo();
+        long workplace = jdbc.queryForObject("select id from workplace", Long.class);
+        jdbc.update("insert into job_posting(workplace_id,status) values (?,'DRAFT')", workplace);
+        var command = new TemporaryEmployerDemoReset(source, identity -> { throw new AssertionError("Must not unlink"); });
+        assertThatThrownBy(() -> command.run(true)).hasMessageContaining("Job postings exist");
+        assertThat(count("job_posting")).isEqualTo(1);
+        assertThat(count("workplace")).isEqualTo(1);
+        assertThat(count("user_account")).isEqualTo(1);
+    }
+
+    @Test void resetRefusesWrongAccountAndAdditionalLinkedAccounts() {
+        demoIdentity();
+        var command = new TemporaryEmployerDemoReset(source, identity -> { throw new AssertionError("Must not unlink"); });
+        jdbc.update("update user_account set email='other@example.com' where id=?", userId);
+        assertThatThrownBy(() -> command.run(true)).hasMessageContaining("Not the demo employer");
+        jdbc.update("update user_account set email='sunny047069@gmail.com',role='STUDENT' where id=?", userId);
+        assertThatThrownBy(() -> command.run(true)).hasMessageContaining("Not the demo employer");
+        jdbc.update("update user_account set role='EMPLOYER' where id=?", userId);
+        jdbc.update("insert into auth_account(user_id,provider,provider_user_id) values (?,'KAKAO','extra')", userId);
+        assertThatThrownBy(() -> command.run(true)).hasMessageContaining("Additional linked account");
+        assertThat(count("auth_account")).isEqualTo(2);
+    }
+
+    @Test void resetStopsForNonSampleWorkplaceAndUnexpectedForeignKeys() throws Exception {
+        completeDemo();
+        var command = new TemporaryEmployerDemoReset(source, identity -> { throw new AssertionError("Must not unlink"); });
+        jdbc.update("update workplace set business_registration_number='1234567890'");
+        assertThatThrownBy(() -> command.run(true)).hasMessageContaining("Non-demo workplace");
+        jdbc.update("update workplace set business_registration_number='3124578124'");
+        jdbc.execute("create table demo_reset_fk_guard(user_id bigint references user_account(id))");
+        try {
+            jdbc.update("insert into demo_reset_fk_guard values (?)", userId);
+            assertThatThrownBy(() -> command.run(true)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(count("workplace")).isEqualTo(1);
+            assertThat(count("auth_account")).isEqualTo(1);
+            assertThat(count("temporary_employer_business_demo")).isEqualTo(1);
+        } finally { jdbc.execute("drop table demo_reset_fk_guard"); }
+    }
+
+    private void completeDemo() throws Exception {
+        demoIdentity();
+        String attempt = restart();
+        assertThat(ocr(attempt).statusCode()).isEqualTo(200);
+        assertThat(body(verifyBusiness(attempt, "3124578124")).path("valid").asBoolean()).isTrue();
+        var response = post(PATH, attempt, payload("3124578124"));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+    }
+
     private void demoIdentity() {
         jdbc.update("update user_account set email='sunny047069@gmail.com' where id=?", userId);
         jdbc.update("insert into auth_account(user_id,provider,provider_user_id) values (?,'GOOGLE','employer-demo-subject')", userId);
         social.createSession(com.hirelink.domain.auth.entity.AuthProvider.GOOGLE,
-                "employer-demo-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com");
+                "employer-demo-subject", MemberRole.EMPLOYER, "sunny047069@gmail.com", "employer-refresh");
         assertThat(count("temporary_employer_business_demo")).isEqualTo(1);
     }
 
