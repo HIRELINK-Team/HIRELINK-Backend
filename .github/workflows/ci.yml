@@ -45,6 +45,8 @@ jobs:
       - name: Test login sessions and affected member flows
         run: >-
           ./gradlew test --no-daemon
+          --tests 'com.hirelink.domain.employer.EmployerOnboardingIntegrationTest'
+          --tests 'com.hirelink.domain.auth.TemporaryOnboardingDemoIntegrationTest'
           --tests 'com.hirelink.domain.auth.AuthIntegrationTest'
           --tests 'com.hirelink.domain.auth.SocialAuthIntegrationTest'
           --tests 'com.hirelink.domain.auth.PhoneVerificationIntegrationTest'
@@ -61,7 +63,9 @@ jobs:
       - name: Validate temporary demo CLI packaging
         run: |
           bash -n deploy/demo-reset.sh
+          bash -n deploy/demo-employer-reset.sh
           java -Dloader.main=com.hirelink.temporarydemo.TemporaryOnboardingDemoReset -cp build/libs/hirelink-backend-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher --help
+          java -Dloader.main=com.hirelink.temporarydemo.TemporaryEmployerDemoReset -cp build/libs/hirelink-backend-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher --help
 
       - name: Summarize Java test results
         if: always()

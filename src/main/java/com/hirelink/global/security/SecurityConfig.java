@@ -76,7 +76,7 @@ public class SecurityConfig {
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/health").permitAll()
-						.requestMatchers(HttpMethod.GET, "/api/auth/social/demo/google", "/api/auth/social/demo/registration").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/auth/social/demo/google", "/api/auth/social/demo/employer/google", "/api/auth/social/demo/registration").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/auth/social/{provider}").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
 						.requestMatchers(cookieAuthenticatedRequests, csrfRequest, socialTermsRead).permitAll()
