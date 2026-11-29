@@ -12,6 +12,8 @@
    - 유학생: `GET /api/auth/social/google?role=STUDENT`
    - 사업주: `GET /api/auth/social/kakao?role=EMPLOYER`
    - 제공자는 `google` 또는 `kakao`, 유형은 `STUDENT` 또는 `EMPLOYER`이다. `fetch` 대신 페이지 이동을 사용한다.
+   - Google은 두 회원 유형 모두 서버가 `prompt=select_account`를 설정해 계정 선택 화면을 요청한다. 기존 탈퇴·시연 흐름에서 offline 동의가 필요한 경우에는 `access_type=offline`과 `prompt=consent select_account`를 함께 유지한다. 프론트의 로그인 시작 URL은 변경하지 않는다.
+   - 계정 선택 후에도 기존 회원 유형이 다르면 `SOCIAL_ROLE_MISMATCH`가 발생한다. 다른 계정으로 다시 로그인하도록 안내하며 기존 회원 유형을 자동 변경하지 않는다.
 2. 제공자 로그인 후 백엔드 콜백이 인가 코드를 교환하고 ID Token을 검증한다.
 3. 백엔드가 `socialSignup` 쿠키를 설정하고, 설정된 프론트 결과 페이지로 이동시킨다. URL에 토큰을 넣지 않는다.
 4. 결과 페이지에서 `GET /api/auth/csrf`를 호출한다.

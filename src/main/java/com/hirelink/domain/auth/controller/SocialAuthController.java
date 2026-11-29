@@ -55,7 +55,7 @@ public class SocialAuthController {
 		this.secureCookie = secureCookie;
 	}
 
-	@Operation(summary = "소셜 로그인 시작", description = "브라우저 전체 페이지 이동으로 호출한다(fetch 호출 아님). provider와 회원 유형을 선택하면 소셜 로그인 화면으로 이동한다. 가입을 중단한 뒤 재시작할 때도 이 API부터 호출한다. 기존 socialSignup 쿠키에 해당하는 가입 정보·임시 약관·인증번호를 폐기하고 쿠키를 지운다. 브라우저 종료만으로 즉시 삭제되지는 않는다. 새 소셜 인증은 새 30분 가입 정보를 만들고 같은 미가입 소셜 사용자의 이전 가입 정보도 대체한다. 기존 회원·소셜 연결·로그인 상태는 변경하지 않는다. 인증 완료 후 서버 설정의 프론트 주소로 돌아오며, 같은 브라우저에서 CSRF 조회 후 POST /api/auth/social/result를 호출한다. 인증 실패 시 프론트 주소의 error 쿼리에 SOCIAL_AUTH_FAILED, SOCIAL_ROLE_MISMATCH 또는 WITHDRAWN_ACCOUNT가 전달된다. 토큰은 URL에 포함하지 않는다.")
+	@Operation(summary = "소셜 로그인 시작", description = "브라우저 전체 페이지 이동으로 호출한다(fetch 호출 아님). provider와 회원 유형을 선택하면 소셜 로그인 화면으로 이동한다. Google은 사업주·유학생 모두 계정 선택 화면을 요청하며, 기존 동의가 필요한 경우 계정 선택과 동의 요청을 함께 유지한다. 프론트는 별도 prompt 파라미터를 추가할 필요가 없다. 가입을 중단한 뒤 재시작할 때도 이 API부터 호출한다. 기존 socialSignup 쿠키에 해당하는 가입 정보·임시 약관·인증번호를 폐기하고 쿠키를 지운다. 브라우저 종료만으로 즉시 삭제되지는 않는다. 새 소셜 인증은 새 30분 가입 정보를 만들고 같은 미가입 소셜 사용자의 이전 가입 정보도 대체한다. 기존 회원·소셜 연결·로그인 상태는 변경하지 않는다. 인증 완료 후 서버 설정의 프론트 주소로 돌아오며, 같은 브라우저에서 CSRF 조회 후 POST /api/auth/social/result를 호출한다. 인증 실패 시 프론트 주소의 error 쿼리에 SOCIAL_AUTH_FAILED, SOCIAL_ROLE_MISMATCH 또는 WITHDRAWN_ACCOUNT가 전달된다. 토큰은 URL에 포함하지 않는다.")
 	@ApiResponses({
 		@ApiResponse(responseCode = "302", description = "소셜 인증 화면으로 이동",
 				headers = @Header(name = "Location", description = "서버의 소셜 인증 시작 주소", schema = @Schema(type = "string"))),

@@ -137,10 +137,13 @@ public class SocialLoginConfig {
 			} catch (IllegalArgumentException | NullPointerException exception) {
 				throw new OAuth2AuthorizationException(new OAuth2Error("invalid_request"));
 			}
-			if ("google".equals(original.getAttribute("registration_id"))
-                    && ((role == MemberRole.STUDENT && (withdrawalEnabled || "true".equals(request.getParameter("onboardingDemo"))))
-                    || (role == MemberRole.EMPLOYER && ((withdrawalEnabled && employerWithdrawalEnabled) || "true".equals(request.getParameter("employerOnboardingDemo")))))) {
-                original=OAuth2AuthorizationRequest.from(original).additionalParameters(parameters -> { parameters.put("access_type","offline"); parameters.put("prompt","consent"); }).build();
+			if ("google".equals(original.getAttribute("registration_id"))) {
+                boolean offlineConsent = (role == MemberRole.STUDENT && (withdrawalEnabled || "true".equals(request.getParameter("onboardingDemo"))))
+                        || (role == MemberRole.EMPLOYER && ((withdrawalEnabled && employerWithdrawalEnabled) || "true".equals(request.getParameter("employerOnboardingDemo"))));
+                original=OAuth2AuthorizationRequest.from(original).additionalParameters(parameters -> {
+                    parameters.put("prompt", offlineConsent ? "consent select_account" : "select_account");
+                    if (offlineConsent) parameters.put("access_type", "offline");
+                }).build();
             }
             return OAuth2AuthorizationRequest.from(original).attributes(attributes -> {
 				attributes.put(SocialAuthorizationRequestRepository.ROLE, role);
