@@ -16,6 +16,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -101,6 +103,20 @@ class DeveloperInquiryIntegrationTest extends PostgreSQLIntegrationTest {
 				.containsEntry("reply_email", "contact@example.com");
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"사용 방법", "오류 신고", "기타 문의"})
+	void acceptsConfirmedInquiryTypes(String inquiryType) throws Exception {
+		long student = createUser("student@example.com", "STUDENT", false);
+		Map<String, String> request = Map.of("replyEmail", "contact@example.com", "inquiryType", inquiryType,
+				"title", "문의 제목", "content", "문의 내용입니다.");
+
+		HttpResponse<String> response = create(token(student, "STUDENT"), request);
+
+		assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+		assertThat(jdbc.queryForObject("select inquiry_type from developer_inquiry", String.class))
+				.isEqualTo(inquiryType);
+	}
+
 	@Test
 	void rejectsMissingBlankAndOversizedFields() throws Exception {
 		long student = createUser("student@example.com", "STUDENT", false);
@@ -117,6 +133,9 @@ class DeveloperInquiryIntegrationTest extends PostgreSQLIntegrationTest {
 		assertError(create(accessToken, Map.of("replyEmail", "reply@example.com", "title", "제목", "content", "내용")),
 				400, "INVALID_INPUT");
 		assertError(create(accessToken, Map.of("replyEmail", "reply@example.com", "inquiryType", "   ",
+				"title", "제목", "content", "내용")),
+				400, "INVALID_INPUT");
+		assertError(create(accessToken, Map.of("replyEmail", "reply@example.com", "inquiryType", "계정 문의",
 				"title", "제목", "content", "내용")),
 				400, "INVALID_INPUT");
 		assertError(create(accessToken, Map.of("replyEmail", "reply@example.com", "inquiryType", "사용 방법",
@@ -173,7 +192,9 @@ class DeveloperInquiryIntegrationTest extends PostgreSQLIntegrationTest {
 				.isEqualTo("email");
 		assertThat(requestSchema.path("properties").path("inquiryType").path("example").asString())
 				.isEqualTo("사용 방법");
-		assertThat(requestSchema.path("properties").path("inquiryType").has("enum")).isFalse();
+		assertThat(requestSchema.path("properties").path("inquiryType").path("enum"))
+				.extracting(JsonNode::asString)
+				.containsExactly("사용 방법", "오류 신고", "기타 문의");
 	}
 
 	private Map<String, String> validRequest() {
