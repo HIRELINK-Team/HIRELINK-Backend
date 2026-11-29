@@ -2,6 +2,7 @@ package com.hirelink.domain.developerinquiry.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,8 +17,11 @@ public record DeveloperInquiryCreateRequest(
 		String replyEmail,
 		@NotBlank(message = "문의 유형을 입력해주세요.")
 		@Size(max = 50, message = "문의 유형은 50자 이하여야 합니다.")
-		@Schema(description = "문의 유형. 전체 선택지는 미확정이며 현재 확인된 화면 표시값은 '사용 방법'",
-				example = "사용 방법", maxLength = 50, requiredMode = Schema.RequiredMode.REQUIRED)
+		@Pattern(regexp = "\\s*(사용 방법|오류 신고|기타 문의)\\s*",
+				message = "문의 유형은 사용 방법, 오류 신고, 기타 문의 중 하나여야 합니다.")
+		@Schema(description = "문의 유형. 화면 표시값과 동일한 한글 문자열을 전달합니다.",
+				allowableValues = {"사용 방법", "오류 신고", "기타 문의"}, example = "사용 방법", maxLength = 50,
+				requiredMode = Schema.RequiredMode.REQUIRED)
 		String inquiryType,
 		@NotBlank(message = "문의 제목을 입력해주세요.")
 		@Size(max = 200, message = "문의 제목은 200자 이하여야 합니다.")
