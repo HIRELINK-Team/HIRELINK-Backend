@@ -116,8 +116,18 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(JSON.readTree(response.body()).path("cardVerified").asBoolean()).isTrue();
         assertThat(JSON.readTree(response.body()).path("requiresStayDocument").asBoolean()).isFalse();
+        assertThat(JSON.readTree(response.body()).path("stayExpiresOn").asString()).isEqualTo("2027-12-31");
+        assertThat(JSON.readTree(response.body()).path("issueDate").asString()).isEqualTo("2024-01-01");
+        assertThat(JSON.readTree(response.body()).path("reportDate").asString()).isEqualTo("2024-01-01");
+        assertThat(JSON.readTree(response.body()).path("permitDate").asString()).isEqualTo("2027-12-01");
+        assertThat(JSON.readTree(response.body()).path("serialNumber").asString()).isEqualTo("00000000001");
         Object time=jdbc.queryForObject("select card_verified_at from social_signup_registration",Object.class);
-        assertThat(send("POST",DEMO,null,null,true).statusCode()).isEqualTo(200);
+        jdbc.update("update social_signup_registration set stay_expires_on='2026-08-31'");
+        var refreshed=send("POST",DEMO,null,null,true);
+        assertThat(refreshed.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(refreshed.body()).path("stayExpiresOn").asString()).isEqualTo("2027-12-31");
+        assertThat(jdbc.queryForObject("select stay_expires_on from social_signup_registration",LocalDate.class)).isEqualTo(LocalDate.of(2027,12,31));
+        assertThat(send("POST",DEMO,null,null,true).body()).isEqualTo(refreshed.body());
         assertThat(jdbc.queryForObject("select card_verified_at from social_signup_registration",Object.class)).isEqualTo(time);
         assertThat(jdbc.queryForObject("select expires_at from social_auth_session",Object.class)).isEqualTo(expires);
         assertThat(count("user_account")).isZero();
@@ -143,7 +153,14 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         var doc=JSON.readTree(send("GET","/v3/api-docs",null,null,true).body());
         assertThat(doc.path("paths").path(DEMO).path("post").path("responses").path("200")
                 .path("content").path("application/json").path("schema").path("$ref").asString())
-                .isEqualTo("#/components/schemas/RegistrationVerificationResponse");
+                .isEqualTo("#/components/schemas/TemporaryRegistrationDemoResponse");
+        assertThat(doc.path("paths").path(DEMO).path("post").path("description").asString()).contains("2027-12-31");
+        var properties=doc.path("components").path("schemas").path("TemporaryRegistrationDemoResponse").path("properties");
+        assertThat(properties.path("issueDate").path("example").asString()).isEqualTo("2024-01-01");
+        assertThat(properties.path("reportDate").path("example").asString()).isEqualTo("2024-01-01");
+        assertThat(properties.path("permitDate").path("example").asString()).isEqualTo("2027-12-01");
+        assertThat(properties.path("serialNumber").path("type").asString()).isEqualTo("string");
+        assertThat(doc.path("components").path("schemas").path("RegistrationVerificationResponse").path("properties").has("permitDate")).isFalse();
     }
 
     @Test void employerDemoRequestsOfflineConsentWithoutChangingNormalEmployerLogin() throws Exception {
@@ -167,6 +184,7 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         long userId=jdbc.queryForObject("select id from user_account",Long.class);
         assertThat(jdbc.queryForObject("select name from user_account",String.class)).isEqualTo("NGUYEN MINH AN");
         assertThat(jdbc.queryForObject("select registered_at from student_registration_verification",Object.class)).isNotNull();
+        assertThat(jdbc.queryForObject("select stay_expires_on from student_registration_verification",LocalDate.class)).isEqualTo(LocalDate.of(2027,12,31));
         jdbc.update("insert into student_enrollment_document(user_id,document_type,draft_id,draft_object_key) values(?,'ENROLLMENT',?,'demo/draft.pdf')",userId,UUID.randomUUID());
         jdbc.update("insert into user_account(role,email) values('STUDENT','unrelated@example.com')");
         var calls=new AtomicInteger();
