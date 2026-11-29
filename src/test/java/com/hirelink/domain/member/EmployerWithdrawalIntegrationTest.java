@@ -290,6 +290,14 @@ class EmployerWithdrawalIntegrationTest extends PostgreSQLIntegrationTest {
                 .extracting(UserAccount::getId).containsExactly(employer);
     }
 
+    @Test void finalizationRemovesSignupPhoneAttemptsOnlyForTheSameSocialIdentity() throws Exception {
+        String identity=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest("GOOGLE:employer-subject".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        jdbc.update("insert into phone_verification_send_attempt(signup_identity,phone_number,requested_at) values (?,'01012345678',now()),(?,'01099999999',now())",identity,"a".repeat(64));
+        assertThat(processor.request(employer,request(false)).finalizedAt()).isNotNull();
+        assertThat(jdbc.queryForList("select signup_identity from phone_verification_send_attempt",String.class)).containsExactly("a".repeat(64));
+    }
+
     private void at(Instant time) { when(clock.instant()).thenReturn(time); when(clock.getZone()).thenReturn(ZoneOffset.UTC); }
     private EmployerWithdrawalRequest request(boolean consent) { return new EmployerWithdrawalRequest(true,consent,List.of(Reason.NO_LONGER_HIRING),null); }
     private long createWorkplace(long owner, String number) {
