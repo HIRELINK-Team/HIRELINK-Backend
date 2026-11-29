@@ -4,7 +4,7 @@ import java.net.URI;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.hirelink.domain.auth.dto.RegistrationVerificationResponse;
+import com.hirelink.domain.auth.dto.TemporaryRegistrationDemoResponse;
 import com.hirelink.domain.auth.service.TemporaryOnboardingDemoService;
 import com.hirelink.domain.member.entity.MemberRole;
 import com.hirelink.global.security.SocialLoginCookie;
@@ -51,10 +51,10 @@ public class TemporaryOnboardingDemoController {
     }
 
     @PostMapping("/registration")
-    @Operation(summary="임시 시연용 외국인등록증 인증 결과 준비", description="본문 없음. 지정된 Google 유학생 계정만 허용. 필수 약관 동의 후 호출하며 기존 가입 쿠키 및 CSRF 쿠키/헤더가 필요하다. OCR·진위 조회를 호출하지 않고 NGUYEN MINH AN/VN/D-2/오늘부터 1년 체류기간을 사용한다. 전화번호 인증·나머지 서류·온보딩은 생략하지 않는다. 계정·JWT를 생성하지 않는다. 일반 계정은 403 DEMO_NOT_ALLOWED, 시연 Google 재로그인 필요 시 409 DEMO_GOOGLE_REAUTH_REQUIRED. 기존 가입 세션 만료 정책을 따른다.")
+    @Operation(summary="임시 시연용 외국인등록증 인증 결과 준비", description="본문 없음. 지정된 Google 유학생 계정만 허용. 필수 약관 동의 후 호출하며 기존 가입 쿠키 및 CSRF 쿠키/헤더가 필요하다. OCR·진위 조회를 호출하지 않고 NGUYEN MINH AN/VN/D-2/시연용 만료일 2027-12-31을 사용한다. 발급일·신고일 2024-01-01, 허가일 2027-12-01과 표시용 더미 일련번호를 반환한다. 같은 가입 초안의 기존 만료일도 재호출 시 갱신한다. 전화번호 인증·나머지 서류·온보딩은 생략하지 않는다. 계정·JWT를 생성하지 않는다. 일반 계정은 403 DEMO_NOT_ALLOWED, 시연 Google 재로그인 필요 시 409 DEMO_GOOGLE_REAUTH_REQUIRED. 기존 가입 세션 만료 정책을 따른다.")
     @Parameter(name="X-XSRF-TOKEN",in=ParameterIn.HEADER,required=true,description="GET /api/auth/csrf 응답 token")
-    @ApiResponse(responseCode="200",description="시연용 등록증 준비 완료. 기존 전화번호 인증으로 진행",content=@Content(mediaType="application/json",schema=@Schema(implementation=RegistrationVerificationResponse.class)))
-    public ResponseEntity<RegistrationVerificationResponse> prepare(@Parameter(hidden=true) @CookieValue(name=SocialLoginCookie.NAME,required=false) String token) {
+    @ApiResponse(responseCode="200",description="시연용 등록증 준비 완료. 기존 전화번호 인증으로 진행",content=@Content(mediaType="application/json",schema=@Schema(implementation=TemporaryRegistrationDemoResponse.class)))
+    public ResponseEntity<TemporaryRegistrationDemoResponse> prepare(@Parameter(hidden=true) @CookieValue(name=SocialLoginCookie.NAME,required=false) String token) {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL,"no-store").body(demo.prepare(token));
     }
 

@@ -2,16 +2,18 @@ package com.hirelink.domain.auth.service;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.hirelink.domain.auth.dto.RegistrationVerificationResponse;
+import com.hirelink.domain.auth.dto.TemporaryRegistrationDemoResponse;
 import com.hirelink.domain.auth.entity.SocialSignupRegistration;
 import com.hirelink.domain.auth.repository.SocialSignupRegistrationRepository;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class TemporaryOnboardingDemoService {
+    private static final LocalDate DEMO_ISSUE_DATE = LocalDate.of(2024, 1, 1);
+    private static final LocalDate DEMO_PERMIT_DATE = LocalDate.of(2027, 12, 1);
+    private static final LocalDate DEMO_STAY_EXPIRES_ON = LocalDate.of(2027, 12, 31);
     private final SocialAuthService auth;
     private final SocialSignupRegistrationService registration;
     private final TemporaryOnboardingDemoRegistry demo;
@@ -32,21 +34,23 @@ public class TemporaryOnboardingDemoService {
     }
 
     @Transactional
-    public RegistrationVerificationResponse prepare(String token) {
+    public TemporaryRegistrationDemoResponse prepare(String token) {
         var session = auth.requireSignupSession(token);
         demo.requireResetReady(session);
         // Reuse the normal enabled/consent/cipher checks. Phone verification remains mandatory.
         registration.requireSession(token);
         var data = registrations.findById(session.getTokenHash())
                 .orElseGet(() -> new SocialSignupRegistration(session.getTokenHash()));
-        if (data.getCardVerifiedAt() == null) {
+        if (data.getCardVerifiedAt() == null || !DEMO_STAY_EXPIRES_ON.equals(data.getStayExpiresOn())) {
+            Instant verifiedAt = data.getCardVerifiedAt() == null ? Instant.now() : data.getCardVerifiedAt();
             var payload = mapper.createObjectNode().put("name", "NGUYEN MINH AN")
                     .put("nationalityCode", "VN").put("visaCode", "D-2");
             data.resetFront();
             data.verify(cipher.encrypt(mapper.writeValueAsString(payload), session.getTokenHash()),
-                    LocalDate.now(ZoneId.of("Asia/Seoul")).plusYears(1), Instant.now());
+                    DEMO_STAY_EXPIRES_ON, verifiedAt);
             registrations.saveAndFlush(data);
         }
-        return new RegistrationVerificationResponse(null, data.getStayExpiresOn(), true, false, false, session.getExpiresAt());
+        return new TemporaryRegistrationDemoResponse("00000000001", data.getStayExpiresOn(),
+                true, false, false, session.getExpiresAt(), DEMO_ISSUE_DATE, DEMO_PERMIT_DATE, DEMO_ISSUE_DATE);
     }
 }
