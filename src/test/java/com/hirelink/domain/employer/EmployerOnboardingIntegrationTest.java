@@ -455,6 +455,16 @@ class EmployerOnboardingIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(count("auth_account")).isEqualTo(2);
     }
 
+    @Test void emailAloneCannotAuthorizeResetWithoutVerifiedDemoIdentity() {
+        jdbc.update("update user_account set email='re.fit303@gmail.com' where id=?",userId);
+        jdbc.update("insert into auth_account(user_id,provider,provider_user_id) values (?,'LOCAL','qa-local')",userId);
+        var command = new TemporaryEmployerDemoReset(source, identity -> { throw new AssertionError("Must not unlink"); });
+        assertThatThrownBy(() -> command.run(false)).hasMessageContaining("verified demo identity is missing");
+        assertThatThrownBy(() -> command.run(true)).hasMessageContaining("verified demo identity is missing");
+        assertThat(count("user_account")).isEqualTo(1);
+        assertThat(count("auth_account")).isEqualTo(1);
+    }
+
     @Test void qaResetRemovesOnlyDemoRelationsAndInvalidatesSharedRecommendationBatch() throws Exception {
         completeDemo();
         long demoWorkplace = jdbc.queryForObject("select id from workplace", Long.class);
