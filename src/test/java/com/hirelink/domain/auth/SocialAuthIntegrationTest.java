@@ -374,10 +374,16 @@ class SocialAuthIntegrationTest extends PostgreSQLIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"STUDENT", "EMPLOYER"})
+    void kakaoAuthorizationDoesNotReceiveGoogleAccountSelectionParameters(String role) throws Exception {
+        assertThat(authorization("kakao", role)).doesNotContainKeys("prompt", "access_type");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"STUDENT", "EMPLOYER"})
     void googleOfflineConsentCapturesEncryptedCredentialButNeverReturnsItToBrowser(String role) throws Exception {
         var member=socialMember("google", "with-refresh", null, MemberRole.valueOf(role));
         var query=authorization("google", role);
-        assertThat(query).containsEntry("access_type","offline").containsEntry("prompt","consent");
+        assertThat(query).containsEntry("access_type","offline").containsEntry("prompt","consent select_account");
         String code=issueCode(query,"with-refresh",null,"valid");
         var callback=get("/api/auth/social/callback/google?code="+code+"&state="+query.get("state"));
         assertThat(callback.headers().firstValue("Location")).contains(FRONTEND);
