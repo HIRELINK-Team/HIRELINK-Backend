@@ -58,6 +58,11 @@ jobs:
       - name: Build and test
         run: ./gradlew build --no-daemon
 
+      - name: Validate temporary demo CLI packaging
+        run: |
+          bash -n deploy/demo-reset.sh
+          java -Dloader.main=com.hirelink.temporarydemo.TemporaryOnboardingDemoReset -cp build/libs/hirelink-backend-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher --help
+
       - name: Summarize Java test results
         if: always()
         run: |
