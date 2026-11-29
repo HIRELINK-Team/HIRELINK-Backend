@@ -147,9 +147,9 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(start.statusCode()).isEqualTo(302);
         var authorization=send("GET",start.headers().firstValue("Location").orElseThrow(),null,null,true);
         assertThat(authorization.statusCode()).isEqualTo(302);
-        assertThat(authorization.headers().firstValue("Location").orElseThrow()).contains("access_type=offline","prompt=consent");
+        assertThat(URLDecoder.decode(URI.create(authorization.headers().firstValue("Location").orElseThrow()).getRawQuery(), java.nio.charset.StandardCharsets.UTF_8)).contains("access_type=offline", "prompt=consent select_account");
         var normal=send("GET","/api/auth/social/authorize/google?role=STUDENT",null,null,true);
-        assertThat(normal.headers().firstValue("Location").orElseThrow()).doesNotContain("access_type=offline");
+        assertThat(normal.headers().firstValue("Location").orElseThrow()).contains("prompt=select_account").doesNotContain("access_type=offline", "consent");
         var doc=JSON.readTree(send("GET","/v3/api-docs",null,null,true).body());
         assertThat(doc.path("paths").path(DEMO).path("post").path("responses").path("200")
                 .path("content").path("application/json").path("schema").path("$ref").asString())
@@ -170,9 +170,9 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(location).contains("role=EMPLOYER", "employerOnboardingDemo=true");
         var authorization=send("GET",location,null,null,true);
         assertThat(authorization.statusCode()).isEqualTo(302);
-        assertThat(authorization.headers().firstValue("Location").orElseThrow()).contains("access_type=offline","prompt=consent");
+        assertThat(URLDecoder.decode(URI.create(authorization.headers().firstValue("Location").orElseThrow()).getRawQuery(), java.nio.charset.StandardCharsets.UTF_8)).contains("access_type=offline", "prompt=consent select_account");
         var normal=send("GET","/api/auth/social/authorize/google?role=EMPLOYER",null,null,true);
-        assertThat(normal.headers().firstValue("Location").orElseThrow()).doesNotContain("access_type=offline");
+        assertThat(normal.headers().firstValue("Location").orElseThrow()).contains("prompt=select_account").doesNotContain("access_type=offline", "consent");
         var doc=JSON.readTree(send("GET","/v3/api-docs",null,null,true).body());
         assertThat(doc.path("paths").path("/api/auth/social/demo/employer/google").has("get")).isTrue();
     }
