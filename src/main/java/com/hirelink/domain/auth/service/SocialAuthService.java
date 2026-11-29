@@ -31,6 +31,7 @@ import com.hirelink.global.exception.WithdrawnAccountException;
 public class SocialAuthService {
 
 	public static final Duration SIGNUP_TTL = Duration.ofMinutes(30);
+	private final TemporaryOnboardingDemoRegistry temporaryDemo;
 	private final SecureRandom random = new SecureRandom();
 	private final SocialAuthSessionRepository sessionRepository;
 	private final AuthAccountRepository authAccountRepository;
@@ -39,7 +40,8 @@ public class SocialAuthService {
     private final com.hirelink.domain.member.repository.UserAccountRepository users;
 
 	public SocialAuthService(SocialAuthSessionRepository sessionRepository,
-			AuthAccountRepository authAccountRepository, TokenService tokenService, ProviderTokenProtector protector, com.hirelink.domain.member.repository.UserAccountRepository users) {
+			AuthAccountRepository authAccountRepository, TokenService tokenService, ProviderTokenProtector protector, com.hirelink.domain.member.repository.UserAccountRepository users, TemporaryOnboardingDemoRegistry temporaryDemo) {
+		this.temporaryDemo = temporaryDemo;
 		this.sessionRepository = sessionRepository;
 		this.authAccountRepository = authAccountRepository;
 		this.tokenService = tokenService; this.protector=protector; this.users=users;
@@ -64,6 +66,7 @@ public class SocialAuthService {
 			// 새 소셜 인증부터 다시 가입하며 이전 인증번호와 약관도 함께 폐기한다.
 			sessionRepository.deleteByIdentity(provider.name(), subject);
 		}
+		temporaryDemo.recordLogin(provider, subject, role, email, refreshToken);
 		byte[] bytes = new byte[32];
 		random.nextBytes(bytes);
 		String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
