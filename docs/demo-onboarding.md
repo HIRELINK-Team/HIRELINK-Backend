@@ -47,18 +47,20 @@ sudo bash /home/ubuntu/HIRELINK-Backend/deploy/demo-reset.sh --reset
 - Google 연결 해제 성공 후에만 DB 삭제를 커밋한다. 실패하면 DB 삭제는 롤백하며 완료로 표시하지 않는다. 외부 Google 처리와 DB는 하나의 원자적 트랜잭션이 아니므로, 연결 해제 직후 DB 커밋/통신이 실패하면 `--check` 후 재시도한다. 이미 무효화된 Google 토큰도 재시도 가능하다.
 - `RESET COMPLETE`가 나온 뒤 브라우저의 기존 로그인/가입 상태를 지우거나 새 시크릿 창에서 시연 시작 주소로 들어간다. Google 계정 자체의 로그아웃·삭제는 수행하지 않는다.
 
+사업주 반복 시연은 별도 `deploy/demo-employer-reset.sh`를 사용한다. 계정·로그인 주소·두 명령의 차이는 [사업주 시연 안내](./demo-employer-onboarding.md#반복-시연-초기화-명령)를 참고한다.
+
 ## 시연 종료 후 코드 제거
 
 1. 먼저 위 `--reset`을 실행해 계정/가입 초안/Google 연결을 정리한다. 파일 정리 큐 완료도 확인한다.
 2. 프론트의 시연 시작 링크·대상 조회·시연 POST 분기를 제거한다.
 3. 다음 임시 파일들을 삭제한다:
-   - `domain/auth/controller/TemporaryOnboardingDemoController.java`
+   - `domain/auth/controller/TemporaryOnboardingDemoController.java`의 학생용 start/available/prepare 메서드 및 의존성. 사업주 시연이 남아 있으면 startEmployer와 컨트롤러는 유지한다.
    - `domain/auth/service/TemporaryOnboardingDemoRegistry.java`
    - `domain/auth/service/TemporaryOnboardingDemoService.java`
    - `temporarydemo/TemporaryOnboardingDemoReset.java`
    - `src/test/java/com/hirelink/domain/auth/TemporaryOnboardingDemoIntegrationTest.java`
    - `deploy/demo-reset.sh`, 이 문서
-4. `SocialAuthService`의 temporaryDemo 필드·생성자 주입·recordLogin 호출, `SocialLoginConfig`의 onboardingDemo 조건, `SecurityConfig`의 demo matcher/GET 허용 목록을 제거한다. `SocialSignupRegistrationService.requireSession`을 private으로 되돌린다.
-5. `build.gradle`의 임시 CLI용 mainClass 명시와 CI의 `Validate temporary demo CLI packaging` 단계를 제거한다.
+4. `SocialAuthService`의 temporaryDemo 필드·생성자 주입·recordLogin 호출, `SocialLoginConfig`의 onboardingDemo 조건, `SecurityConfig`의 학생용 demo matcher/GET 허용 목록을 제거한다. `SocialSignupRegistrationService.requireSession`을 private으로 되돌린다.
+5. CI의 학생용 CLI 검사 줄을 제거한다. 사업주 CLI도 제거한 뒤에만 `build.gradle`의 mainClass 명시와 `Validate temporary demo CLI packaging` 단계 전체를 제거한다.
 6. **적용된 V45 마이그레이션 파일은 삭제하지 않는다.** 새 마이그레이션으로 비어 있는 `temporary_onboarding_demo` 테이블을 제거한다. 기존 마이그레이션 이력은 보존한다.
 7. CI 검증 후 머지·배포한다. 일반 소셜 로그인·전화번호 인증·유학생 온보딩 API는 유지한다.

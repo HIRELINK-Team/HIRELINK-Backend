@@ -36,6 +36,14 @@ public class TemporaryOnboardingDemoController {
                 .location(URI.create("/api/auth/social/authorize/google?role=STUDENT&onboardingDemo=true")).build();
     }
 
+    @GetMapping("/employer/google")
+    @Operation(summary="임시 사업주 반복 시연 Google 로그인 시작", description="전체 페이지 이동. 사업주 시연 계정의 반복 초기화·Google 연결 해제에 필요한 offline 동의를 요청한다. 권한은 검증된 지정 Google 이메일·사업주 역할에만 부여한다. 초기화는 서버 CLI에서만 실행하며 이 API로 데이터를 삭제하지 않는다.")
+    public ResponseEntity<Void> startEmployer(@Parameter(hidden=true) @CookieValue(name=SocialLoginCookie.NAME,required=false) String previous) {
+        var original=social.start("google", MemberRole.EMPLOYER, previous);
+        return ResponseEntity.status(302).headers(original.getHeaders())
+                .location(URI.create("/api/auth/social/authorize/google?role=EMPLOYER&employerOnboardingDemo=true")).build();
+    }
+
     @GetMapping("/registration")
     @Operation(summary="임시 등록증 시연 대상 여부", description="신규 가입 세션에서 호출. 대상만 available=true. 이 조회로 인증 결과나 계정을 만들지 않는다. 일반 계정은 false.")
     public ResponseEntity<Availability> available(@Parameter(hidden=true) @CookieValue(name=SocialLoginCookie.NAME,required=false) String token) {

@@ -70,7 +70,7 @@ public class SocialAuthService {
 			sessionRepository.deleteByIdentity(provider.name(), subject);
 		}
 		temporaryDemo.recordLogin(provider, subject, role, email, refreshToken);
-        employerDemo.recordLogin(provider, subject, role, email);
+        employerDemo.recordLogin(provider, subject, role, email, refreshToken);
 		byte[] bytes = new byte[32];
 		random.nextBytes(bytes);
 		String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

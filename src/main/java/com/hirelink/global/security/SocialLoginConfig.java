@@ -136,7 +136,9 @@ public class SocialLoginConfig {
 			} catch (IllegalArgumentException | NullPointerException exception) {
 				throw new OAuth2AuthorizationException(new OAuth2Error("invalid_request"));
 			}
-			if((withdrawalEnabled || "true".equals(request.getParameter("onboardingDemo"))) && role==MemberRole.STUDENT && "google".equals(original.getAttribute("registration_id"))) {
+			if ("google".equals(original.getAttribute("registration_id"))
+                    && ((role == MemberRole.STUDENT && (withdrawalEnabled || "true".equals(request.getParameter("onboardingDemo"))))
+                    || (role == MemberRole.EMPLOYER && "true".equals(request.getParameter("employerOnboardingDemo"))))) {
                 original=OAuth2AuthorizationRequest.from(original).additionalParameters(parameters -> { parameters.put("access_type","offline"); parameters.put("prompt","consent"); }).build();
             }
             return OAuth2AuthorizationRequest.from(original).attributes(attributes -> {
