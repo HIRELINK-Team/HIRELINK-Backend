@@ -185,7 +185,7 @@ class EmployerWithdrawalIntegrationTest extends PostgreSQLIntegrationTest {
         var offers=jdbc.queryForList("select * from employment_offer");
         var matches=jdbc.queryForList("select * from employment_match");
         var profile=jdbc.queryForList("select * from student_profile");
-        processor.request(employer,request(false));
+        assertThat(processor.request(employer,request(false)).finalizedAt()).isNotNull();
         assertThat(jdbc.queryForList("select * from application")).isEqualTo(applications);
         assertThat(jdbc.queryForList("select * from employment_offer")).isEqualTo(offers);
         assertThat(jdbc.queryForList("select * from employment_match")).isEqualTo(matches);
