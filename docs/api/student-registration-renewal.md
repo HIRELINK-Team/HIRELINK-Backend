@@ -11,7 +11,7 @@
 | 3 | 카드 만료 시 `POST /api/students/me/registration-renewals/{renewalId}/stay-document` (multipart `file`) | 이번 카드와 PDF 등록번호 일치 및 유효한 만료일 확인. 진위 API를 다시 호출하지 않는다 |
 | 4 | `POST /api/students/me/registration-renewals/{renewalId}/confirm` (본문 없음) | 확인된 이름·국적·체류자격·만료일을 함께 반영하고 지원 대상 및 현재 배지 상태 반환 |
 
-- 앞·뒷면은 JPG/PNG, 체류 증빙은 PDF만 받는다. 각 5MB 이하이며 파일 시그니처를 검사한다.
+- 앞·뒷면은 JPG/PNG/WEBP, 체류 증빙은 PDF만 받는다. 각 5MB 이하이며 파일 시그니처를 검사한다.
 - 등록증의 원문 체류자격과 저장된 학업과정은 별개다. D-2와 학사라면 프로필·조회 응답에 D-2-2를 제공한다. 학업과정 자체는 갱신하지 않는다.
 - D-10 등 지원 대상 밖의 체류자격도 정상 인증되면 새 이름·국적·체류자격·만료일을 저장한다. 기존 D-2를 유지하지 않는다. `serviceSupported=false`와 안내 문구를 반환하며 기존 학업과정으로 D-2 코드를 만들지 않는다.
 - 신규 가입은 기존처럼 D-2만 허용한다. 갱신의 지원 대상 판정은 진위 확인 성공 여부 및 취업 허가 여부와 다르다.

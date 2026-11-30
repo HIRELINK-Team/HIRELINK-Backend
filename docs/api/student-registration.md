@@ -18,7 +18,7 @@
 5. 카메라로 촬영하거나 앨범에서 선택한 뒷면 이미지를 `POST /api/auth/social/registration/back`로 보낸다. 서버가 보관한 앞면 값과 뒷면 OCR 값으로 APICK을 호출한다.
 6. 뒷면 응답의 `requiresStayDocument=true`이면 `POST /api/auth/social/registration/stay-document`로 PDF를 확인한다. 카드만으로 완료하거나 PDF로 완료한 경우 모두 같은 응답 형식의 `serialNumber`와 `stayExpiresOn`을 확인 화면에 사용한다. PDF를 쓰는 사람도 카드 앞면·뒷면을 먼저 제출해야 한다. 이 응답은 계정 생성 · 온보딩 완료가 아니다.
 
-두 POST는 `multipart/form-data`이며 **`registrationFile` 파일 파트 한 개만** 허용한다. JPG/PNG, 파일 최대 5MB, 전체 요청 최대 6MB다. PDF · 추가 파일 · 폼 필드는 거절한다. 파일 이름을 경로로 사용하거나 원본 이미지를 저장하지 않는다. 프론트는 카메라 촬영과 앨범 사진 선택을 모두 제공한다. 두 방식은 같은 업로드 API를 사용하며 서버는 이미지의 촬영·앨범 출처를 구분하지 않는다. 촬영·선택 UI와 기기 권한은 프론트에서 처리한다.
+두 POST는 `multipart/form-data`이며 **`registrationFile` 파일 파트 한 개만** 허용한다. JPG/PNG/WEBP, 파일 최대 5MB, 전체 요청 최대 6MB다. PDF · 추가 파일 · 폼 필드는 거절한다. 파일 이름을 경로로 사용하거나 원본 이미지를 저장하지 않는다. 프론트는 카메라 촬영과 앨범 사진 선택을 모두 제공한다. 두 방식은 같은 업로드 API를 사용하며 서버는 이미지의 촬영·앨범 출처를 구분하지 않는다. 촬영·선택 UI와 기기 권한은 프론트에서 처리한다.
 
 쿠키와 `GET /api/auth/csrf`에서 받은 `X-XSRF-TOKEN` 헤더를 함께 보낸다. Bearer 토큰은 이 API의 인증 수단이 아니며 전달해도 CSRF를 우회하지 않는다. 응답은 `Cache-Control: no-store`로 취급하고 원문을 브라우저 영구 저장소 · 분석 도구에 기록하지 않는다.
 
@@ -157,7 +157,7 @@ Flyway V22는 `social_signup_registration`과 유학생 등록증용 약관 구�
 | 409 | REGISTRATION_FRONT_REQUIRED | 앞면부터 재촬영 |
 | 409 | SOCIAL_ACCOUNT_ALREADY_REGISTERED | 기존 계정 로그인 |
 | 413 | FILE_TOO_LARGE | 파일 5MB · 전체 요청 6MB 제한 확인 |
-| 415 | UNSUPPORTED_FILE_TYPE | JPG/PNG 촬영 이미지 사용 |
+| 415 | UNSUPPORTED_FILE_TYPE | JPG/PNG/WEBP 촬영 이미지 사용 |
 | 422 | UNREADABLE_REGISTRATION / REGISTRATION_NOT_VERIFIED | 선명하게 재촬영 |
 | 502 | REGISTRATION_OCR_FAILED / REGISTRATION_VERIFICATION_FAILED | 잠시 후 재시도 |
 | 503 | REGISTRATION_VERIFICATION_UNAVAILABLE | 운영 설정 확인 |

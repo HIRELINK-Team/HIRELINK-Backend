@@ -28,10 +28,14 @@ final class RegistrationDocumentSupport {
 			if (bytes.length > MAX_FILE_SIZE) { throw tooLarge(); }
 			boolean png = "image/png".equals(file.getContentType()) && startsWith(bytes, new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10});
 			boolean jpg = "image/jpeg".equals(file.getContentType()) && startsWith(bytes, new byte[]{(byte) 255, (byte) 216, (byte) 255});
+			boolean webp = "image/webp".equals(file.getContentType())
+					&& startsWith(bytes, new byte[]{82, 73, 70, 70})
+					&& bytes.length >= 12
+					&& Arrays.equals(bytes, 8, 12, new byte[]{87, 69, 66, 80}, 0, 4);
 			boolean pdf = "application/pdf".equals(file.getContentType()) && startsWith(bytes, new byte[]{37, 80, 68, 70, 45});
-			if (document ? !pdf : !png && !jpg) {
+			if (document ? !pdf : !png && !jpg && !webp) {
 				throw new SocialAuthException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_FILE_TYPE", document
-						? "체류기간 증빙은 PDF만 사용할 수 있습니다." : "등록증 촬영 이미지는 JPG, PNG만 사용할 수 있습니다.");
+						? "체류기간 증빙은 PDF만 사용할 수 있습니다." : "등록증 촬영 이미지는 JPG, PNG, WEBP만 사용할 수 있습니다.");
 			}
 			return bytes;
 		} catch (IOException | RuntimeException exception) {
