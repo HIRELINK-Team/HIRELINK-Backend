@@ -74,7 +74,7 @@ async def student_topik(request: Request):
 
 async def recognize_request(request: Request, recognizer, image_only=False, pdf_only=False):
     content_type = request.headers.get("content-type", "").split(";")[0]
-    allowed = {"image/png", "image/jpeg"} if image_only else {"image/png", "image/jpeg", "application/pdf"}
+    allowed = {"image/png", "image/jpeg", "image/webp"} if image_only else {"image/png", "image/jpeg", "application/pdf"}
     if pdf_only:
         allowed = {"application/pdf"}
     if content_type not in allowed:

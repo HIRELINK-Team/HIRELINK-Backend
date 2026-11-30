@@ -67,3 +67,20 @@ class RegistrationExtractionTest(unittest.TestCase):
                     response = client.post("/registration/" + side, content=b"image", headers={"Content-Type": "image/png"})
                     self.assertEqual(response.status_code, 422)
                     self.assertNotIn("sensitive", response.text)
+
+    def test_webp_is_allowed_only_for_card_images_with_existing_size_limit(self):
+        with patch("main.create_engine", return_value=object()), TestClient(app) as client:
+            with patch("main.recognize_document", return_value={"test": "result"}) as recognize:
+                for side, extractor in [("front", extract_front), ("back", extract_back)]:
+                    response = client.post("/registration/" + side, content=b"webp", headers={"Content-Type": "image/webp"})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(recognize.call_args.args[2], "image/webp")
+                    self.assertIs(recognize.call_args.args[3], extractor)
+                recognize.reset_mock()
+                for path in ["/recognize", "/student/enrollment", "/student/transcript", "/student/topik", "/registration/stay-document"]:
+                    response = client.post(path, content=b"webp", headers={"Content-Type": "image/webp"})
+                    self.assertEqual(response.status_code, 415)
+                for side in ["front", "back"]:
+                    response = client.post("/registration/" + side, content=b"x" * (5 * 1024 * 1024 + 1), headers={"Content-Type": "image/webp"})
+                    self.assertEqual(response.status_code, 413)
+                recognize.assert_not_called()

@@ -104,7 +104,7 @@ def recognize_document(engine, data, content_type, extractor=extract_registratio
             with warnings.catch_warnings():
                 warnings.simplefilter("error", Image.DecompressionBombWarning)
                 with Image.open(BytesIO(data)) as image:
-                    if image.format not in {"PNG", "JPEG"}:
+                    if image.format not in ({"WEBP"} if content_type == "image/webp" else {"PNG", "JPEG"}):
                         raise UnreadableDocument()
                     with ImageOps.exif_transpose(image) as oriented:
                         pages.append(read_image(oriented))

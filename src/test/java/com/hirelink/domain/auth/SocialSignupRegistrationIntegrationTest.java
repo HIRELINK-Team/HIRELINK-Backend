@@ -289,6 +289,18 @@ class SocialSignupRegistrationIntegrationTest extends PostgreSQLIntegrationTest 
 	}
 
 	@Test
+	void acceptsWebpOnBothSidesAndForwardsItsContentTypeToOcr() throws Exception {
+		agree();
+		byte[] webp = {82, 73, 70, 70, 4, 0, 0, 0, 87, 69, 66, 80};
+		HttpResponse<String> front = send(uploadRequest("front", webp, "image/webp", csrf, "", false));
+		assertThat(front.statusCode()).as(front.body()).isEqualTo(200);
+		HttpResponse<String> back = send(uploadRequest("back", webp, "image/webp", csrf, "", false));
+		assertVerificationResponse(back, SERIAL, today, false, false);
+		verify(ocr).recognize(any(), eq("image/webp"), eq(true));
+		verify(ocr).recognize(any(), eq("image/webp"), eq(false));
+	}
+
+	@Test
 	void expiryCleanupAndSignupRestartDeleteAssociatedCiphertext() throws Exception {
 		agree();
 		assertThat(upload("front").statusCode()).isEqualTo(200);

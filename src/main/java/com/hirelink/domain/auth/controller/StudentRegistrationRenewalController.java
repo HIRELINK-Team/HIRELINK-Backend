@@ -43,17 +43,17 @@ public class StudentRegistrationRenewalController {
     public StudentRegistrationRenewalController(StudentRegistrationRenewalService service) { this.service=service; }
 
     @PostMapping(value="/front",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary="갱신 등록증 앞면 추출",description="JPG/PNG 5MB 이하. 앞면의 이름·국적·체류자격 원문을 추출한다. D-10 등 지원 대상 밖의 코드도 갱신은 진행하며, D-2 세부 코드는 저장된 학업과정으로 조합한다. 최신 renewalId만 유효하며 30분 이내 완료해야 한다. 가입 당시 등록번호와의 동일인 대조는 제공하지 않는다. 기존 최종 만료일/배지는 유지한다.")
+    @Operation(summary="갱신 등록증 앞면 추출",description="JPG/PNG/WEBP 5MB 이하. 앞면의 이름·국적·체류자격 원문을 추출한다. D-10 등 지원 대상 밖의 코드도 갱신은 진행하며, D-2 세부 코드는 저장된 학업과정으로 조합한다. 최신 renewalId만 유효하며 30분 이내 완료해야 한다. 가입 당시 등록번호와의 동일인 대조는 제공하지 않는다. 기존 최종 만료일/배지는 유지한다.")
     @ApiResponse(responseCode="200",description="미확정 앞면 결과",content=@Content(schema=@Schema(implementation=RegistrationRenewalFrontResponse.class)))
     public ResponseEntity<RegistrationRenewalFrontResponse> front(@AuthenticationPrincipal Jwt jwt,
-            @Parameter(description="등록증 앞면 JPG/PNG",required=true) @RequestPart("file") MultipartFile file) {
+            @Parameter(description="등록증 앞면 JPG/PNG/WEBP",required=true) @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok().header("Cache-Control","no-store").body(service.front(Long.valueOf(jwt.getSubject()),file));
     }
     @PostMapping(value="/{renewalId}/back",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary="갱신 등록증 뒷면 추출 및 진위 확인",description="JPG/PNG 5MB 이하. 만료일과 일련번호만 추출하고 진위 API를 호출한다. 허가일자·신고일은 추출/반환하지 않는다. 만료일이 지났으면 PDF가 필요하다. 아직 최종 반영하지 않는다. 뒷면 확인 후 재촬영하려면 앞면부터 다시 진행한다.")
+    @Operation(summary="갱신 등록증 뒷면 추출 및 진위 확인",description="JPG/PNG/WEBP 5MB 이하. 만료일과 일련번호만 추출하고 진위 API를 호출한다. 허가일자·신고일은 추출/반환하지 않는다. 만료일이 지났으면 PDF가 필요하다. 아직 최종 반영하지 않는다. 뒷면 확인 후 재촬영하려면 앞면부터 다시 진행한다.")
     @ApiResponse(responseCode="200",description="미확정 뒷면 결과",content=@Content(schema=@Schema(implementation=RegistrationRenewalVerificationResponse.class)))
     public ResponseEntity<RegistrationRenewalVerificationResponse> back(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID renewalId,
-            @Parameter(description="등록증 뒷면 JPG/PNG",required=true) @RequestPart("file") MultipartFile file) {
+            @Parameter(description="등록증 뒷면 JPG/PNG/WEBP",required=true) @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok().header("Cache-Control","no-store").body(service.back(Long.valueOf(jwt.getSubject()),renewalId,file));
     }
     @PostMapping(value="/{renewalId}/stay-document",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
