@@ -1,8 +1,37 @@
 import re
 import unicodedata
 from decimal import Decimal, InvalidOperation
-from recognition import UnreadableDocument
+from recognition import UnreadableDocument, reading_lines
 from student_document_errors import UnreadableStudentFields
+
+
+TERM_HEADER = re.compile(r"(?<!\d)(20\d{2}|19\d{2})\s*(?:학년도|년도|년)?\s*[-./:]?\s*(?:제\s*)?(1|2|여름|겨울|하계|동계)\s*(?:계절\s*)?학기")
+
+
+def transcript_reading_lines(result):
+    """Read parallel semester columns top-to-bottom before moving right."""
+    headers = []
+    for text, polygon in zip(result["rec_texts"], result["rec_polys"]):
+        if TERM_HEADER.search(unicodedata.normalize("NFKC", text)):
+            xs, ys = [float(p[0]) for p in polygon], [float(p[1]) for p in polygon]
+            headers.append(((min(xs) + max(xs)) / 2, min(ys), max(xs) - min(xs)))
+    groups = []
+    for x, y, width in sorted(headers):
+        if groups and abs(x - groups[-1][0]) <= max(width, groups[-1][2]) * 0.6:
+            continue
+        groups.append((x, y, width))
+    if len(groups) < 2:
+        return reading_lines(result)
+    boundaries = [(left[0] + right[0]) / 2 for left, right in zip(groups, groups[1:])]
+    top = min(y for _, y, _ in headers)
+    sections = [{"rec_texts": [], "rec_polys": []} for _ in range(len(groups) + 1)]
+    for text, polygon in zip(result["rec_texts"], result["rec_polys"]):
+        xs, ys = [float(p[0]) for p in polygon], [float(p[1]) for p in polygon]
+        center_x = (min(xs) + max(xs)) / 2
+        section = 0 if max(ys) < top else 1 + sum(center_x > edge for edge in boundaries)
+        sections[section]["rec_texts"].append(text)
+        sections[section]["rec_polys"].append(polygon)
+    return [line for section in sections for line in reading_lines(section)]
 
 
 def normalized(pages):
@@ -13,7 +42,7 @@ def extract_transcript(pages):
     text = normalized(pages)
     if not re.search(r"성\s*적\s*증\s*명\s*서|academic\s+transcript|transcript\s+of", text, re.I):
         raise UnreadableDocument()
-    headers = list(re.finditer(r"(?<!\d)(20\d{2}|19\d{2})\s*(?:학년도|년도|년)?\s*[-./:]?\s*(?:제\s*)?(1|2|여름|겨울|하계|동계)\s*(?:계절\s*)?학기", text))
+    headers = list(TERM_HEADER.finditer(text))
     if not headers:
         raise UnreadableStudentFields("latestSemesterAverageGpa")
     terms = {}

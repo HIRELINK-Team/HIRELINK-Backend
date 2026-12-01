@@ -6,6 +6,8 @@
 
 1. 로그인한 유학생이 `POST /api/students/me/documents/enrollment/preview`에 `multipart/form-data`의 `file`을 보낸다. PDF/JPG/PNG, 5MB 이하이며 헤더와 MIME 유형이 일치해야 한다.
 2. OCR로 재학증명서의 대학교·캠퍼스(표시된 경우)·학년 또는 개인 학기 수를 인식한다. 추출할 수 없거나 값이 상충하면 재업로드를 요청한다. OCR 정보 추출은 서류 진위 인증을 뜻하지 않는다.
+
+   학교명은 띄어진 한글 표기와 로고 옆 영문 번역을 처리한다. 재학증명서에 한해 하단 발급기관 영역을 확대·이진화해 보조 인식하며, `대학교 총장` 같은 명시적 발급기관이 있으면 장식 로고보다 우선한다. 명시된 학교명 필드와 발급기관이 다르거나 발급기관 후보가 여러 개면 실패한다. 캠퍼스가 없으면 추정하지 않고 `null`을 유지한다. 원본 파일과 OCR 전문을 로그에 남기지 않는다.
 3. 성공 시 `draftId`, `universityName`, `campusName`, 환산한 `gradeLevel`, 원본 추출값 `extracted`를 반환한다. 이 시점에는 기존 최종 서류·프로필을 변경하지 않는다.
 4. 사용자가 결과를 확인한 뒤 `POST /api/students/me/documents/enrollment/{draftId}/confirm`을 호출한다. 수정한 학교·학년 등을 받지 않고 서버 보관값을 재검증한다. 본인의 최신 미확정 결과만 등록할 수 있다.
 5. 성공 시 원본 연결·학교·학년을 원자적으로 갱신하고 등록 시각을 반환한다. 캠퍼스는 재학증명서 정보에 저장한다. `GET /api/students/me/documents/enrollment`는 최종 등록 정보만 조회한다.
