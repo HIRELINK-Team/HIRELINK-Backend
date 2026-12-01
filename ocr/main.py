@@ -43,12 +43,14 @@ async def recognize(request: Request):
 
 @app.post("/registration/front")
 async def registration_front(request: Request):
-    return await recognize_request(request, lambda engine, data, kind: recognize_document(engine, data, kind, extract_front), True)
+    return await recognize_request(request, lambda engine, data, kind: recognize_document(
+        engine, data, kind, extract_front, registration_card=True, image_threshold=128), True)
 
 
 @app.post("/registration/back")
 async def registration_back(request: Request):
-    return await recognize_request(request, lambda engine, data, kind: recognize_document(engine, data, kind, extract_back), True)
+    return await recognize_request(request, lambda engine, data, kind: recognize_document(
+        engine, data, kind, extract_back, registration_card=True), True)
 
 
 @app.post("/registration/stay-document")
