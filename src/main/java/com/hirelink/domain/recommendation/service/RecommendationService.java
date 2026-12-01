@@ -41,7 +41,7 @@ import com.hirelink.global.exception.WithdrawnAccountException;
 @Service
 public class RecommendationService {
 
-	private static final String ALGORITHM_VERSION = "v1";
+	private static final String ALGORITHM_VERSION = "v2";
 	private static final Duration AUTO_REFRESH_INTERVAL = Duration.ofHours(24);
 	private static final List<String> WEEK_DAYS = List.of("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN");
 
@@ -140,7 +140,7 @@ public class RecommendationService {
 		}
 		Map<Long, Application> responseApplicationsByPostingId = applicationsByPostingId;
 		return new RecommendationListResponse(batch.getId(), batch.getCreatedAt(), false,
-				recommendations.stream().limit(RecommendationPolicyV1.MAX_RECOMMENDATIONS)
+				recommendations.stream().limit(RecommendationPolicyV2.MAX_RECOMMENDATIONS)
 						.map(recommendation -> listItem(recommendation, responseApplicationsByPostingId)).toList());
 	}
 
@@ -211,7 +211,7 @@ public class RecommendationService {
 		List<Recommendation> retainedRecommendations = currentRecommendations.stream()
 				.filter(recommendation -> isActiveApplication(
 						applicationsByPostingId.get(recommendation.getJobPosting().getId())))
-				.limit(RecommendationPolicyV1.MAX_RECOMMENDATIONS)
+				.limit(RecommendationPolicyV2.MAX_RECOMMENDATIONS)
 				.toList();
 		return saveBatch(currentBatch.getStudentProfile(), calculation, retainedRecommendations, generatedAt);
 	}
@@ -226,7 +226,7 @@ public class RecommendationService {
 					(short)(recommendations.size() + 1), retained.getScore(), retained.getReasonJson(), generatedAt));
 		}
 		for (RecommendationResult result : calculation.results()) {
-			if (recommendations.size() >= RecommendationPolicyV1.MAX_RECOMMENDATIONS) {
+			if (recommendations.size() >= RecommendationPolicyV2.MAX_RECOMMENDATIONS) {
 				break;
 			}
 			if (retainedRecommendations.stream()

@@ -131,8 +131,7 @@ public class RecommendationCalculationService {
 		} catch (IllegalArgumentException exception) {
 			throw incompleteProfile();
 		}
-		if (criteria.size() != REQUIRED_CRITERIA.size() || !new HashSet<>(criteria).equals(REQUIRED_CRITERIA)
-				|| jobPreference.getMinimumHourlyWage() != null && jobPreference.getMinimumHourlyWage() <= 0) {
+		if (criteria.size() != REQUIRED_CRITERIA.size() || !new HashSet<>(criteria).equals(REQUIRED_CRITERIA)) {
 			throw incompleteProfile();
 		}
 
@@ -141,8 +140,7 @@ public class RecommendationCalculationService {
 						job.getBusinessType().getName(), job.getOtherJobName()))
 				.toList();
 		return new RecommendationPreference(availableWorkTimes, location.getLatitude(), location.getLongitude(),
-				location.getRadiusM(), jobPreference.getMinimumHourlyWage(),
-				jobPreference.isBusinessTypeFlexible(), businessTypes, criteria);
+				location.getRadiusM(), jobPreference.isBusinessTypeFlexible(), businessTypes, criteria);
 	}
 
 	private CandidateContext createCandidateContext(Long studentProfileId, Map<Long, JobPosting> postings) {
@@ -193,15 +191,13 @@ public class RecommendationCalculationService {
 		location.put("longitude", decimalSnapshot(preference.longitude()));
 		location.put("radiusM", preference.radiusM().toString());
 		snapshot.put("preferredLocation", location);
-		snapshot.put("minimumHourlyWage", preference.minimumHourlyWage() == null
-				? null : preference.minimumHourlyWage().toString());
 		snapshot.put("priorities", preference.priorities().stream().map(Enum::name).toList());
 		snapshot.put("priorityWeights", java.util.stream.IntStream.range(0, preference.priorities().size())
 				.mapToObj(index -> {
 					Map<String, Object> value = new LinkedHashMap<>();
 					value.put("criterion", preference.priorities().get(index).name());
 					value.put("priorityOrder", Integer.toString(index + 1));
-					value.put("weight", RecommendationPolicyV1.priorityWeight(index + 1).toPlainString());
+					value.put("weight", RecommendationPolicyV2.priorityWeight(index + 1).toPlainString());
 					return value;
 				})
 				.toList());

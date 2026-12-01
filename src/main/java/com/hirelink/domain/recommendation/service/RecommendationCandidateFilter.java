@@ -19,7 +19,7 @@ public class RecommendationCandidateFilter {
 			return false;
 		}
 		if (candidate.activeReviewCount() < 0
-				|| candidate.activeReviewCount() >= RecommendationPolicyV1.MAX_ACTIVE_REVIEWS
+				|| candidate.activeReviewCount() >= RecommendationPolicyV2.MAX_ACTIVE_REVIEWS
 				|| candidate.previouslyApplied()) {
 			return false;
 		}

@@ -8,7 +8,6 @@ public record RecommendationPreference(
 		BigDecimal latitude,
 		BigDecimal longitude,
 		Integer radiusM,
-		Integer minimumHourlyWage,
 		boolean businessTypeFlexible,
 		List<PreferredBusinessType> preferredBusinessTypes,
 		List<RecommendationCriterion> priorities) {

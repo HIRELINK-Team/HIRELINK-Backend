@@ -17,10 +17,10 @@ public class RecommendationScoreCalculator {
 		BigDecimal rawScore = BigDecimal.ZERO;
 		for (int index = 0; index < priorities.size(); index++) {
 			BigDecimal criterionScore = RecommendationScoreSupport.clamp(criterionScores.get(priorities.get(index)));
-			rawScore = rawScore.add(criterionScore.multiply(RecommendationPolicyV1.priorityWeight(index + 1)));
+			rawScore = rawScore.add(criterionScore.multiply(RecommendationPolicyV2.priorityWeight(index + 1)));
 		}
 		return RecommendationScoreSupport.clamp(rawScore)
-				.setScale(RecommendationPolicyV1.MATCH_SCORE_SCALE, RoundingMode.HALF_UP);
+				.setScale(RecommendationPolicyV2.MATCH_SCORE_SCALE, RoundingMode.HALF_UP);
 	}
 
 	private void validateInputs(Map<RecommendationCriterion, BigDecimal> scores,

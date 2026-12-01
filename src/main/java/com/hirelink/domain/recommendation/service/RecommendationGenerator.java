@@ -49,7 +49,7 @@ public class RecommendationGenerator {
 		}
 		return results.stream()
 				.sorted(recommendationComparator.forPriorities(preference.priorities()))
-				.limit(RecommendationPolicyV1.MAX_RECOMMENDATIONS)
+				.limit(RecommendationPolicyV2.MAX_RECOMMENDATIONS)
 				.toList();
 	}
 
@@ -61,7 +61,7 @@ public class RecommendationGenerator {
 				workTimeScoreCalculator.calculate(preference.availableWorkTimes(), candidate.requiredWorkTimes()));
 		scores.put(RecommendationCriterion.DISTANCE, distanceScore.score());
 		scores.put(RecommendationCriterion.WAGE, wageScoreCalculator.calculate(candidate.wageType(), candidate.wageAmount(),
-				preference.minimumHourlyWage(), candidate.requiredWorkTimes()));
+				candidate.requiredWorkTimes()));
 		scores.put(RecommendationCriterion.BUSINESS_TYPE,
 				businessTypeScoreCalculator.calculate(preference.businessTypeFlexible(), preference.preferredBusinessTypes(),
 						candidate.businessTypeName(), candidate.otherJobName()));
