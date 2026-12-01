@@ -223,6 +223,128 @@ class EmployerStudentDocumentIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(operation.has("requestBody")).isFalse();
 	}
 
+	@Test void overviewIncludesFourMissingDocumentsWithoutBadgeOrStorageAccess() throws Exception {
+		var response = overview(employer, match);
+		assertThat(response.statusCode()).isEqualTo(200);
+		assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+		var body = mapper.readTree(response.body());
+		assertThat(body.path("matchId").asLong()).isEqualTo(match);
+		assertThat(body.path("totalCount").asInt()).isEqualTo(4);
+		assertThat(body.path("registeredCount").asInt()).isZero();
+		assertThat(body.path("documents").size()).isEqualTo(4);
+		int index = 0;
+		for (String kind : new String[]{"registration", "enrollment", "transcript", "topik"}) {
+			var item = body.path("documents").get(index++);
+			assertThat(item.path("kind").asString()).isEqualTo(kind);
+			assertThat(item.path("registered").asBoolean()).isFalse();
+			assertThat(item.path("registeredAt").isNull()).isTrue();
+			assertThat(item.path("expiresOn").isNull()).isTrue();
+			assertThat(item.path("originalAvailable").asBoolean()).isFalse();
+		}
+		verifyNoInteractions(storage, ocr);
+	}
+
+	@Test void overviewUsesLatestConfirmedDatesAndCountsExpiredRegistrationWithoutExposingPendingRenewal() throws Exception {
+		Timestamp registeredAt = Timestamp.from(NOW.minusSeconds(3600));
+		jdbc.update("INSERT INTO student_registration_verification(user_id,nationality,visa_code,stay_expires_on,card_verified_at,registered_at) VALUES (?,'VN','D-2','2029-12-31',?,?)", student, registeredAt, registeredAt);
+		jdbc.update("UPDATE student_registration_verification SET renewal_id=?,renewal_expires_at=?,renewal_card_expires_on='2032-04-30' WHERE user_id=?", UUID.randomUUID(), Timestamp.from(NOW.plusSeconds(600)), student);
+		String enrollmentKey = document("enrollment");
+		document("transcript");
+		document("topik");
+		jdbc.update("UPDATE student_enrollment_document SET registered_at=? WHERE user_id=?", registeredAt, student);
+		jdbc.update("UPDATE student_enrollment_document SET draft_id=?,draft_object_key=?,draft_topik_level=6 WHERE user_id=? AND document_type='TOPIK'", UUID.randomUUID(), "topik/"+student+"/pending", student);
+		var documentsBefore = jdbc.queryForList("SELECT * FROM student_enrollment_document WHERE user_id=? ORDER BY document_type", student);
+		var registrationBefore = jdbc.queryForMap("SELECT * FROM student_registration_verification WHERE user_id=?", student);
+		var matchBefore = jdbc.queryForMap("SELECT * FROM employment_match WHERE id=?", match);
+		var response = overview(employer, match);
+		assertThat(response.statusCode()).isEqualTo(200);
+		var body = mapper.readTree(response.body());
+		assertThat(body.path("registeredCount").asInt()).isEqualTo(4);
+		assertThat(body.path("documents").get(0).path("expiresOn").asString()).isEqualTo("2029-12-31");
+		int index = 0;
+		for (var item : body.path("documents")) {
+			assertThat(item.path("registered").asBoolean()).isTrue();
+			assertThat(item.path("registeredAt").asString()).isEqualTo(NOW.minusSeconds(3600).toString());
+			assertThat(item.path("originalAvailable").asBoolean()).isEqualTo(index > 0);
+			if (index++ > 0) { assertThat(item.path("expiresOn").isNull()).isTrue(); }
+			assertThat(item.size()).isEqualTo(5);
+		}
+		assertThat(new String(response.body(), StandardCharsets.UTF_8)).doesNotContain(enrollmentKey, "pending", "2032-04-30");
+		assertThat(jdbc.queryForList("SELECT * FROM student_enrollment_document WHERE user_id=? ORDER BY document_type", student)).isEqualTo(documentsBefore);
+		assertThat(jdbc.queryForMap("SELECT * FROM student_registration_verification WHERE user_id=?", student)).isEqualTo(registrationBefore);
+		assertThat(jdbc.queryForMap("SELECT * FROM employment_match WHERE id=?", match)).isEqualTo(matchBefore);
+		jdbc.update("UPDATE student_registration_verification SET registered_at=?,stay_expires_on='2032-04-30' WHERE user_id=?", Timestamp.from(NOW), student);
+		var renewed = mapper.readTree(overview(employer, match).body()).path("documents").get(0);
+		assertThat(renewed.path("expiresOn").asString()).isEqualTo("2032-04-30");
+		assertThat(renewed.path("registeredAt").asString()).isEqualTo(NOW.toString());
+		verifyNoInteractions(storage, ocr);
+	}
+
+	@Test void overviewExcludesDraftArchivedAndIncompleteDocumentsAndDoesNotOfferInvalidKeys() throws Exception {
+		jdbc.update("INSERT INTO student_enrollment_document(user_id,document_type,draft_id,draft_object_key) VALUES (?,'ENROLLMENT',?,?)", student, UUID.randomUUID(), "enrollment/"+student+"/pending");
+		document("transcript");
+		jdbc.update("UPDATE student_enrollment_document SET deleted_at=now() WHERE user_id=? AND document_type='TRANSCRIPT'", student);
+		document("topik");
+		jdbc.update("UPDATE student_enrollment_document SET object_key=null WHERE user_id=? AND document_type='TOPIK'", student);
+		var body = mapper.readTree(overview(employer, match).body());
+		assertThat(body.path("registeredCount").asInt()).isZero();
+		jdbc.update("UPDATE student_enrollment_document SET object_key='topik/999/wrong-owner' WHERE user_id=? AND document_type='TOPIK'", student);
+		body = mapper.readTree(overview(employer, match).body());
+		assertThat(body.path("registeredCount").asInt()).isEqualTo(1);
+		assertThat(body.path("documents").get(3).path("originalAvailable").asBoolean()).isFalse();
+		verifyNoInteractions(storage, ocr);
+	}
+
+	@Test void overviewRequiresOwnedActiveMatchAndActiveEmployer() throws Exception {
+		assertThat(overview(0, match).statusCode()).isEqualTo(401);
+		assertError(overview(student, match), 403, "FORBIDDEN");
+		assertError(overview(user("EMPLOYER"), match), 403, "FORBIDDEN");
+		assertError(overview(employer, 0), 400, "INVALID_INPUT");
+		long remaining = matched(employer);
+		jdbc.update("UPDATE employment_match SET deleted_at=now() WHERE id=?", match);
+		assertError(overview(employer, match), 404, "EMPLOYMENT_MATCH_NOT_FOUND");
+		assertThat(overview(employer, remaining).statusCode()).isEqualTo(200);
+		jdbc.update("DELETE FROM employment_match WHERE id=?", remaining);
+		assertError(overview(employer, remaining), 404, "EMPLOYMENT_MATCH_NOT_FOUND");
+		jdbc.update("UPDATE user_account SET withdrawn_at=now() WHERE id=?", employer);
+		assertThat(overview(employer, match).statusCode()).isEqualTo(403);
+		verifyNoInteractions(storage, ocr);
+	}
+
+	@Test void overviewRespectsStudentWithdrawalBoundaryFinalizationAndRestoration() throws Exception {
+		Timestamp requested = Timestamp.from(NOW.minusSeconds(30L * 86400));
+		jdbc.update("UPDATE user_account SET withdrawn_at=?,withdrawal_requested_at=? WHERE id=?", requested, requested, student);
+		when(clock.instant()).thenReturn(NOW.minusNanos(1000));
+		assertThat(overview(employer, match).statusCode()).isEqualTo(200);
+		when(clock.instant()).thenReturn(NOW);
+		assertError(overview(employer, match), 403, "FORBIDDEN");
+		jdbc.update("UPDATE user_account SET withdrawn_at=null,withdrawal_requested_at=null WHERE id=?", student);
+		assertThat(overview(employer, match).statusCode()).isEqualTo(200);
+		jdbc.update("UPDATE user_account SET withdrawn_at=?,withdrawal_requested_at=?,withdrawal_finalized_at=? WHERE id=?", Timestamp.from(NOW), Timestamp.from(NOW), Timestamp.from(NOW), student);
+		assertError(overview(employer, match), 403, "FORBIDDEN");
+		verifyNoInteractions(storage, ocr);
+	}
+
+	@Test void openApiDescribesOverviewSchemaExampleAndErrors() throws Exception {
+		var response = client.send(HttpRequest.newBuilder(uri("/v3/api-docs")).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+		var root = mapper.readTree(response.body());
+		var operation = root.path("paths").path("/api/employers/me/matches/{matchId}/student-documents").path("get");
+		var success = operation.path("responses").path("200").path("content").path("application/json");
+		assertThat(success.path("schema").path("$ref").asString()).endsWith("/EmployerStudentDocumentsResponse");
+		assertThat(success.has("example") || success.has("examples")).isTrue();
+		assertThat(root.path("components").path("schemas").path("EmployerStudentDocumentStatus").path("properties").has("registeredAt")).isTrue();
+		for (String status : new String[]{"400", "401", "403", "404"}) {
+			assertThat(operation.path("responses").has(status)).isTrue();
+		}
+		assertThat(operation.has("requestBody")).isFalse();
+	}
+
+	private HttpResponse<byte[]> overview(long viewer, long matchId) throws Exception {
+		var request = HttpRequest.newBuilder(uri("/api/employers/me/matches/"+matchId+"/student-documents")).GET();
+		if (viewer != 0) { request.header("Authorization", "Bearer " + token(viewer)); }
+		return client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+	}
+
 	private long user(String role) {
 		return jdbc.queryForObject("INSERT INTO user_account(role,email,name) VALUES (?,?,'테스트') RETURNING id", Long.class, role, UUID.randomUUID()+"@example.com");
 	}
