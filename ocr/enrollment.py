@@ -60,7 +60,9 @@ def extract_enrollment(pages):
     personal = re.sub(r"\d{4}\s*(?:학년도|년도|년|academic\s+year)\s*(?:제\s*)?\d+\s*학기", "", text, flags=re.I)
     personal = re.sub(r"(?:학년도|academic\s+year)\s*[:：]?\s*\d{4}\s*(?:제\s*)?\d+\s*학기", "", personal, flags=re.I)
     personal = re.sub(r"academic\s+year\s*[:：]?\s*\d{4}(?:\s*[-/]\s*\d{2,4})?", "", personal, flags=re.I)
-    for pattern in (r"(?<!\d)(\d+)\s*학\s*년(?!\s*도)", r"학\s*년(?!\s*도)\s*[:：]?\s*(\d+)(?!\d)",
+    # A preceding number must be on the same line as '학년': an address or
+    # identifier on the previous line is not another grade-level candidate.
+    for pattern in (r"(?<!\d)(\d+)[^\S\r\n]*학\s*년(?!\s*(?:도|[:：]))", r"학\s*년(?!\s*도)\s*[:：]?\s*(\d+)(?!\d)",
                     r"\byear\s*[:：]\s*(\d+)\b", r"\b(\d+)(?:st|nd|rd|th)?\s+year\b"):
         years.update(int(value) for value in re.findall(pattern, personal, re.I))
     for pattern in (r"(?<!\d)(\d+)\s*학\s*기", r"(?:이수|등록|재학|수료|현재|총)\s*학\s*기\s*(?:수)?\s*[:：]?\s*(\d+)(?!\d)",
