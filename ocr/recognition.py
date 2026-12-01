@@ -5,6 +5,7 @@ from io import BytesIO
 
 
 MAX_IMAGE_EDGE = 1600
+DOCUMENT_TIMEOUT_SECONDS = 60
 NUMBER_LABEL = re.compile(r"(?:사\s*업\s*자\s*)?등\s*록\s*번\s*호\s*[:：]?")
 NUMBER = re.compile(r"(?<!\d)(\d{3})\s*-?\s*(\d{2})\s*-?\s*(\d{5})(?!\d)")
 
@@ -73,7 +74,7 @@ def recognize_document(engine, data, content_type, extractor=extract_registratio
     import pypdfium2 as pdfium
     from PIL import Image, ImageOps, UnidentifiedImageError
 
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + DOCUMENT_TIMEOUT_SECONDS
 
     def read_image(image, threshold=None, reader=None):
         if time.monotonic() > deadline:

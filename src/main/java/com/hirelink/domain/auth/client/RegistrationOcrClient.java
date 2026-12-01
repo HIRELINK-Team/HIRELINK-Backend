@@ -25,7 +25,7 @@ public class RegistrationOcrClient {
 		this.baseUrl = baseUrl;
 		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
 				.connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build());
-		factory.setReadTimeout(Duration.ofSeconds(40));
+		factory.setReadTimeout(Duration.ofSeconds(70));
 		client = RestClient.builder().requestFactory(factory).build();
 	}
 
