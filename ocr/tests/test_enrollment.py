@@ -26,6 +26,14 @@ class EnrollmentExtractionTest(unittest.TestCase):
                     self.assertIsNone(result["gradeLevel"])
             self.assertEqual(self.extract(f"제 {count} 학기 재학 중")["semesterCount"], count)
 
+    def test_address_number_before_grade_label_is_not_a_grade(self):
+        for grade in ("학년:3", "학 년 : 3", "학년 3", "학년:", "3학년"):
+            with self.subTest(grade=grade):
+                lines = ["주소: 예시시 예시로 1", grade]
+                if grade == "학년:":
+                    lines.append("3")
+                self.assertEqual(self.extract(*lines)["gradeLevel"], 3)
+
     def test_calendar_semester_is_not_personal_semester_count(self):
         for calendar in ("2026학년도 2학기", "2026 학년도 제 2 학기", "학년도: 2026 2학기"):
             with self.subTest(calendar=calendar):
