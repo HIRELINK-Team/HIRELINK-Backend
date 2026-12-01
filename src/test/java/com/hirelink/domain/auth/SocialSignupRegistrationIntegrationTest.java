@@ -1073,6 +1073,19 @@ class SocialSignupRegistrationIntegrationTest extends PostgreSQLIntegrationTest 
 		verifyNoInteractions(smsSender);
 	}
 
+	@ParameterizedTest
+	@CsvSource({"registrationNumber,1234561234567", "nationality,REPUBLIC OF UTOPIA"})
+	void transcribedSpecimenFieldsCannotBypassSignupValidation(String field, String value) throws Exception {
+		agree();
+		assertThat(upload("front").statusCode()).isEqualTo(200);
+		when(ocr.recognize(any(), anyString(), eq(true))).thenReturn(((ObjectNode) frontResult()).put(field, value));
+		assertError(upload("front"), 422, "UNREADABLE_REGISTRATION");
+		assertThat(payload()).isNull();
+		assertError(upload("back"), 409, "REGISTRATION_FRONT_REQUIRED");
+		verifyNoInteractions(apick, smsSender);
+		assertThat(users.count()).isZero();
+	}
+
 	private JsonNode frontResult() {
 		return JSON.readTree("{\"name\":\"TEST STUDENT\",\"nationality\":\"VIETNAM\",\"visaCode\":\"D-2\",\"registrationNumber\":\"" + NUMBER + "\",\"issueDate\":\"2020-01-01\"}");
 	}

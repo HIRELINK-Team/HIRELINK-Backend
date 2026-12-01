@@ -20,7 +20,8 @@ class RegistrationImageTest(unittest.TestCase):
             print(f"Synthetic fixture {filename}: {pages}", flush=True)
             return extractor(pages)
         return recognize_document(self.engine, (FIXTURES / filename).read_bytes(),
-                                  content_type, extract, max_pages=1)
+                                  content_type, extract, max_pages=1, registration_card=True,
+                                  image_threshold=128 if extractor is extract_front else None)
 
     def test_front_image(self):
         self.assertEqual(self.recognize("permanent-resident-front.webp", "image/webp", extract_front), {
@@ -33,16 +34,3 @@ class RegistrationImageTest(unittest.TestCase):
             "stayExpiresOn": "2033-04-01", "serialNumber": "10231111111",
         })
 
-    def test_front_preprocessing_diagnostic(self):
-        import numpy as np
-        from PIL import Image, ImageOps, ImageFilter
-        from recognition import reading_lines
-        with Image.open(FIXTURES / "permanent-resident-front.webp") as source:
-            for threshold in (80, 128, 180):
-                with ImageOps.grayscale(source).point(lambda value: 255 if value > threshold else 0).convert("RGB") as resized:
-                    pixels = np.array(resized)[:, :, ::-1].copy()
-                    try:
-                        results = list(self.engine.predict(pixels))
-                        print(f"Synthetic front threshold {threshold}: {[reading_lines(r) for r in results]}", flush=True)
-                    finally:
-                        pixels.fill(0)
