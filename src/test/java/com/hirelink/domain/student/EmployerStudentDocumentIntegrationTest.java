@@ -280,15 +280,15 @@ class EmployerStudentDocumentIntegrationTest extends PostgreSQLIntegrationTest {
 		verifyNoInteractions(storage, ocr);
 	}
 
-	@Test void overviewExcludesDraftArchivedAndIncompleteDocumentsAndDoesNotOfferInvalidKeys() throws Exception {
+	@Test void overviewExcludesDraftArchivedAndUnregisteredDocumentsAndDoesNotOfferInvalidKeys() throws Exception {
 		jdbc.update("INSERT INTO student_enrollment_document(user_id,document_type,draft_id,draft_object_key) VALUES (?,'ENROLLMENT',?,?)", student, UUID.randomUUID(), "enrollment/"+student+"/pending");
 		document("transcript");
-		jdbc.update("UPDATE student_enrollment_document SET deleted_at=now() WHERE user_id=? AND document_type='TRANSCRIPT'", student);
+		jdbc.update("UPDATE student_enrollment_document SET deleted_at=now(),object_key=null WHERE user_id=? AND document_type='TRANSCRIPT'", student);
 		document("topik");
-		jdbc.update("UPDATE student_enrollment_document SET object_key=null WHERE user_id=? AND document_type='TOPIK'", student);
+		jdbc.update("UPDATE student_enrollment_document SET object_key=null,registered_at=null WHERE user_id=? AND document_type='TOPIK'", student);
 		var body = mapper.readTree(overview(employer, match).body());
 		assertThat(body.path("registeredCount").asInt()).isZero();
-		jdbc.update("UPDATE student_enrollment_document SET object_key='topik/999/wrong-owner' WHERE user_id=? AND document_type='TOPIK'", student);
+		jdbc.update("UPDATE student_enrollment_document SET object_key='topik/999/wrong-owner',registered_at=now() WHERE user_id=? AND document_type='TOPIK'", student);
 		body = mapper.readTree(overview(employer, match).body());
 		assertThat(body.path("registeredCount").asInt()).isEqualTo(1);
 		assertThat(body.path("documents").get(3).path("originalAvailable").asBoolean()).isFalse();
