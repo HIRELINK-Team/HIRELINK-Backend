@@ -26,7 +26,7 @@ public class PaddleOcrClient {
 
 	@Autowired
 	public PaddleOcrClient(@Value("${business-registration.paddle.url}") String endpoint) {
-		this(endpoint, Duration.ofSeconds(40));
+		this(endpoint, Duration.ofSeconds(70));
 	}
 
 	PaddleOcrClient(String endpoint, Duration readTimeout) {

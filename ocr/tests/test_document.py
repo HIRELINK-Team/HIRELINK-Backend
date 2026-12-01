@@ -8,12 +8,36 @@ from recognition import UnreadableDocument, recognize_document
 
 
 class DocumentDecodingTest(unittest.TestCase):
+    def test_document_finishing_after_thirty_seconds_succeeds_within_sixty(self):
+        for fmt, content_type in [("PNG", "image/png"), ("PDF", "application/pdf")]:
+            with self.subTest(format=fmt), Image.new("RGB", (20, 20), "white") as image, BytesIO() as buffer:
+                image.save(buffer, format=fmt)
+                engine, extractor = Mock(), Mock(return_value={"recognized": True})
+                engine.predict.return_value = []
+                with patch("recognition.time.monotonic", side_effect=[0, 0, 59, 59]):
+                    result = recognize_document(engine, buffer.getvalue(), content_type, extractor)
+                self.assertEqual(result, {"recognized": True})
+                extractor.assert_called_once_with([[]])
+                self.assertFalse(engine.predict.call_args.args[0].any())
+
+    def test_second_pdf_page_does_not_get_a_new_sixty_second_budget(self):
+        engine, extractor = Mock(), Mock()
+        engine.predict.return_value = []
+        with Image.new("RGB", (20, 20), "white") as image, BytesIO() as buffer:
+            image.save(buffer, format="PDF", save_all=True, append_images=[image])
+            with patch("recognition.time.monotonic", side_effect=[0, 0, 35, 36, 61]), self.assertRaises(TimeoutError):
+                recognize_document(engine, buffer.getvalue(), "application/pdf", extractor)
+        extractor.assert_not_called()
+        self.assertEqual(engine.predict.call_count, 2)
+        for call in engine.predict.call_args_list:
+            self.assertFalse(call.args[0].any())
+
     def test_issuer_footer_uses_same_deadline_and_clears_both_pixel_arrays(self):
         engine = Mock()
         engine.predict.return_value = []
         with Image.new("RGB", (100, 200), "white") as image, BytesIO() as buffer:
             image.save(buffer, format="PDF")
-            with patch("recognition.time.monotonic", side_effect=[0, 0, 5, 6, 31]), self.assertRaises(TimeoutError):
+            with patch("recognition.time.monotonic", side_effect=[0, 0, 35, 36, 61]), self.assertRaises(TimeoutError):
                 recognize_document(engine, buffer.getvalue(), "application/pdf", Mock(), issuer_reader=Mock())
         self.assertEqual(engine.predict.call_count, 2)
         for call in engine.predict.call_args_list:
@@ -49,7 +73,7 @@ class DocumentDecodingTest(unittest.TestCase):
         engine.predict.return_value = []
         with Image.new("RGB", (20, 20), "white") as image, BytesIO() as buffer:
             image.save(buffer, format="PNG")
-            with patch("recognition.time.monotonic", side_effect=[0, 0, 31]), self.assertRaises(TimeoutError):
+            with patch("recognition.time.monotonic", side_effect=[0, 0, 61]), self.assertRaises(TimeoutError):
                 recognize_document(engine, buffer.getvalue(), "image/png", extractor, image_threshold=128)
         extractor.assert_not_called()
         self.assertEqual(engine.predict.call_count, 1)
