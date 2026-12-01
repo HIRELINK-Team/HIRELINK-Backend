@@ -128,6 +128,9 @@ def recognize_document(engine, data, content_type, extractor=extract_registratio
                                 # the original image within the same request budget.
                                 pass
                         pages.append(read_image(oriented))
+    except TimeoutError:
+        # TimeoutError is an OSError subclass, but is not a corrupt image.
+        raise
     except (UnidentifiedImageError, OSError, ValueError, pdfium.PdfiumError,
             Image.DecompressionBombWarning, Image.DecompressionBombError):
         raise UnreadableDocument() from None
