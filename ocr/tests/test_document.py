@@ -8,6 +8,17 @@ from recognition import UnreadableDocument, recognize_document
 
 
 class DocumentDecodingTest(unittest.TestCase):
+    def test_issuer_footer_uses_same_deadline_and_clears_both_pixel_arrays(self):
+        engine = Mock()
+        engine.predict.return_value = []
+        with Image.new("RGB", (100, 200), "white") as image, BytesIO() as buffer:
+            image.save(buffer, format="PDF")
+            with patch("recognition.time.monotonic", side_effect=[0, 0, 5, 6, 31]), self.assertRaises(TimeoutError):
+                recognize_document(engine, buffer.getvalue(), "application/pdf", Mock(), issuer_reader=Mock())
+        self.assertEqual(engine.predict.call_count, 2)
+        for call in engine.predict.call_args_list:
+            self.assertFalse(call.args[0].any())
+
     def test_unreadable_thresholded_card_retries_original_and_clears_pixels(self):
         from registration import extract_front
         sampled_pixels = []

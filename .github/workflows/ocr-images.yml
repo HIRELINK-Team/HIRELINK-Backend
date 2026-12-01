@@ -39,6 +39,6 @@ jobs:
       - name: Test OCR parsing and request handling with production dependencies
         working-directory: ocr
         run: python -m unittest discover -s tests
-      - name: Recognize synthetic registration card images
+      - name: Recognize synthetic registration cards and academic PDFs
         working-directory: ocr
         run: python -m unittest discover -s image_tests -v
