@@ -35,14 +35,14 @@ class RegistrationImageTest(unittest.TestCase):
 
     def test_front_preprocessing_diagnostic(self):
         import numpy as np
-        from PIL import Image, ImageOps
+        from PIL import Image, ImageOps, ImageFilter
         from recognition import reading_lines
         with Image.open(FIXTURES / "permanent-resident-front.webp") as source:
-            for scale in (1.5, 2):
-                with source.convert("RGB").resize((int(source.width * scale), int(source.height * scale))) as resized:
+            for threshold in (80, 128, 180):
+                with ImageOps.grayscale(source).point(lambda value: 255 if value > threshold else 0).convert("RGB") as resized:
                     pixels = np.array(resized)[:, :, ::-1].copy()
                     try:
                         results = list(self.engine.predict(pixels))
-                        print(f"Synthetic front scale {scale}: {[reading_lines(r) for r in results]}", flush=True)
+                        print(f"Synthetic front threshold {threshold}: {[reading_lines(r) for r in results]}", flush=True)
                     finally:
                         pixels.fill(0)
