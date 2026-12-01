@@ -1,6 +1,6 @@
 from io import BytesIO
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
@@ -8,6 +8,42 @@ from recognition import UnreadableDocument, recognize_document
 
 
 class DocumentDecodingTest(unittest.TestCase):
+    def test_unreadable_thresholded_card_retries_original_and_clears_pixels(self):
+        from registration import extract_front
+        sampled_pixels = []
+        lines = ["Residence Card", "Registration No. 000101-6000000", "Name DIFFERENT PERSON",
+                 "Nationality THAILAND", "Status D-2", "Issue Date 2024.02.02"]
+
+        def predict(pixels):
+            sampled_pixels.append(tuple(int(value) for value in pixels[0, 0]))
+            if len(sampled_pixels) == 1:
+                return []
+            return [{"rec_texts": lines, "rec_polys": [
+                [[0, y], [200, y], [200, y + 10], [0, y + 10]] for y in range(0, 180, 30)]}]
+
+        engine = Mock()
+        engine.predict.side_effect = predict
+        with Image.new("RGB", (250, 250), (170, 170, 170)) as image, BytesIO() as buffer:
+            image.save(buffer, format="PNG")
+            result = recognize_document(engine, buffer.getvalue(), "image/png", extract_front,
+                                        registration_card=True, image_threshold=128)
+        self.assertEqual(result["name"], "DIFFERENT PERSON")
+        self.assertEqual(result["registrationNumber"], "0001016000000")
+        self.assertEqual(sampled_pixels, [(255, 255, 255), (170, 170, 170)])
+        for call in engine.predict.call_args_list:
+            self.assertFalse(call.args[0].any())
+
+    def test_thresholded_pass_cannot_return_after_request_deadline(self):
+        engine, extractor = Mock(), Mock()
+        engine.predict.return_value = []
+        with Image.new("RGB", (20, 20), "white") as image, BytesIO() as buffer:
+            image.save(buffer, format="PNG")
+            with patch("recognition.time.monotonic", side_effect=[0, 0, 31]), self.assertRaises(TimeoutError):
+                recognize_document(engine, buffer.getvalue(), "image/png", extractor, image_threshold=128)
+        extractor.assert_not_called()
+        self.assertEqual(engine.predict.call_count, 1)
+        self.assertFalse(engine.predict.call_args.args[0].any())
+
     def test_png_jpeg_webp_and_pdf_are_decoded_in_memory(self):
         engine = Mock()
         engine.predict.return_value = [{
