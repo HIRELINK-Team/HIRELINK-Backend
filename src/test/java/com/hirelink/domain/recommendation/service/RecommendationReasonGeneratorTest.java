@@ -16,7 +16,7 @@ class RecommendationReasonGeneratorTest {
 
 	@Test
 	void createsOnlySatisfiedReasonsInPriorityOrder() {
-		RecommendationPreference preference = preference(false, 12_000, List.of(
+		RecommendationPreference preference = preference(false, List.of(
 				RecommendationCriterion.BUSINESS_TYPE,
 				RecommendationCriterion.DISTANCE,
 				RecommendationCriterion.WAGE,
@@ -24,27 +24,26 @@ class RecommendationReasonGeneratorTest {
 		Map<RecommendationCriterion, BigDecimal> scores = scores("100", "90", "100", "100");
 
 		assertThat(generator.generate(preference, scores, 0.5)).containsExactly(
-				RecommendationPolicyV1.BUSINESS_TYPE_REASON,
-				RecommendationPolicyV1.DISTANCE_REASON,
-				RecommendationPolicyV1.WORK_TIME_REASON);
+				RecommendationPolicyV2.BUSINESS_TYPE_REASON,
+				RecommendationPolicyV2.DISTANCE_REASON,
+				RecommendationPolicyV2.WORK_TIME_REASON);
 	}
 
 	@Test
-	void omitsWageAndBusinessReasonsWhenPreferencesAreUnsetOrFlexible() {
-		RecommendationPreference preference = preference(true, null, List.of(
+	void createsWageReasonWithoutStudentMinimumAndOmitsFlexibleBusinessReason() {
+		RecommendationPreference preference = preference(true, List.of(
 				RecommendationCriterion.WAGE,
 				RecommendationCriterion.BUSINESS_TYPE,
 				RecommendationCriterion.WORK_TIME,
 				RecommendationCriterion.DISTANCE));
 
-		assertThat(generator.generate(preference, scores("0", "100", "0", "100"), 5.0)).isEmpty();
+		assertThat(generator.generate(preference, scores("0", "100", "0", "100"), 5.0))
+				.containsExactly(RecommendationPolicyV2.WAGE_REASON);
 	}
 
-	private RecommendationPreference preference(boolean flexible, Integer minimumWage,
-			List<RecommendationCriterion> priorities) {
+	private RecommendationPreference preference(boolean flexible, List<RecommendationCriterion> priorities) {
 		return new RecommendationPreference(List.of(time()), BigDecimal.valueOf(37.5), BigDecimal.valueOf(127), 1000,
-				minimumWage, flexible,
-				List.of(new RecommendationPreference.PreferredBusinessType("FOOD_CAFE", null)), priorities);
+				flexible, List.of(new RecommendationPreference.PreferredBusinessType("FOOD_CAFE", null)), priorities);
 	}
 
 	private RecommendationTimeRange time() {

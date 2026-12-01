@@ -20,8 +20,14 @@ final class WorkTimeNormalizer {
 			if (!isValid(range)) {
 				throw new IllegalArgumentException("근무시간 구간이 유효하지 않습니다.");
 			}
-			grouped.computeIfAbsent(range.dayOfWeek(), ignored -> new ArrayList<>())
-					.add(new MinuteRange(toMinute(range.startTime(), false), toMinute(range.endTime(), true)));
+			int start = toMinute(range.startTime(), false);
+			int end = toMinute(range.endTime(), true);
+			if (start < end) {
+				add(grouped, range.dayOfWeek(), start, end);
+				continue;
+			}
+			add(grouped, range.dayOfWeek(), start, 24 * 60);
+			add(grouped, nextDay(range.dayOfWeek()), 0, end);
 		}
 		Map<String, List<MinuteRange>> normalized = new HashMap<>();
 		grouped.forEach((day, values) -> normalized.put(day, merge(values)));
@@ -41,9 +47,24 @@ final class WorkTimeNormalizer {
 				|| range.startTime() == null || range.endTime() == null) {
 			return false;
 		}
-		int start = toMinute(range.startTime(), false);
-		int end = toMinute(range.endTime(), true);
-		return start < end;
+		return !range.startTime().equals(range.endTime());
+	}
+
+	private static void add(Map<String, List<MinuteRange>> grouped, String day, int start, int end) {
+		grouped.computeIfAbsent(day, ignored -> new ArrayList<>()).add(new MinuteRange(start, end));
+	}
+
+	private static String nextDay(String day) {
+		return switch (day) {
+			case "MON" -> "TUE";
+			case "TUE" -> "WED";
+			case "WED" -> "THU";
+			case "THU" -> "FRI";
+			case "FRI" -> "SAT";
+			case "SAT" -> "SUN";
+			case "SUN" -> "MON";
+			default -> throw new IllegalArgumentException("근무요일이 유효하지 않습니다.");
+		};
 	}
 
 	private static int toMinute(LocalTime time, boolean end) {

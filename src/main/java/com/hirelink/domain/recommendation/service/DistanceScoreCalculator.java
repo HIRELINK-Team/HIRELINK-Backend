@@ -19,7 +19,7 @@ public class DistanceScoreCalculator {
 		double radiusKm = radiusM / 1000.0;
 		double score = distanceKm <= radiusKm
 				? 100.0
-				: Math.max(0.0, 100.0 * (1.0 - (distanceKm - radiusKm) / RecommendationPolicyV1.DISTANCE_DECAY_KM));
+				: Math.max(0.0, 100.0 * (1.0 - (distanceKm - radiusKm) / RecommendationPolicyV2.DISTANCE_DECAY_KM));
 		return new DistanceScore(RecommendationScoreSupport.clamp(BigDecimal.valueOf(score)), distanceKm);
 	}
 
@@ -45,7 +45,7 @@ public class DistanceScoreCalculator {
 		double haversine = Math.pow(Math.sin(latitudeDelta / 2), 2)
 				+ Math.cos(firstLatitudeRad) * Math.cos(secondLatitudeRad) * Math.pow(Math.sin(longitudeDelta / 2), 2);
 		double boundedHaversine = Math.min(1.0, haversine);
-		return RecommendationPolicyV1.EARTH_RADIUS_KM * 2
+		return RecommendationPolicyV2.EARTH_RADIUS_KM * 2
 				* Math.atan2(Math.sqrt(boundedHaversine), Math.sqrt(1 - boundedHaversine));
 	}
 

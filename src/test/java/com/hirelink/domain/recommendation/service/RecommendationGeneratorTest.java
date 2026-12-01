@@ -41,11 +41,30 @@ class RecommendationGeneratorTest {
 		assertThat(results).allSatisfy(result -> {
 			assertThat(result.matchScore()).isEqualByComparingTo("100.0");
 			assertThat(result.reasons()).containsExactly(
-					RecommendationPolicyV1.WORK_TIME_REASON,
-					RecommendationPolicyV1.WAGE_REASON,
-					RecommendationPolicyV1.DISTANCE_REASON,
-					RecommendationPolicyV1.BUSINESS_TYPE_REASON);
+					RecommendationPolicyV2.WORK_TIME_REASON,
+					RecommendationPolicyV2.WAGE_REASON,
+					RecommendationPolicyV2.DISTANCE_REASON,
+					RecommendationPolicyV2.BUSINESS_TYPE_REASON);
 		});
+	}
+
+	@Test
+	void wagePriorityRanksHigherWageFirst() {
+		List<RecommendationCandidate> candidates = List.of(candidate(1L, 10_320), candidate(2L, 15_480));
+		RecommendationPreference wageFirst = new RecommendationPreference(
+				List.of(time()), latitude(), longitude(), 1000, false,
+				List.of(new PreferredBusinessType("FOOD_CAFE", null)),
+				List.of(
+						RecommendationCriterion.WAGE,
+						RecommendationCriterion.WORK_TIME,
+						RecommendationCriterion.DISTANCE,
+						RecommendationCriterion.BUSINESS_TYPE));
+
+		List<RecommendationResult> results = generator.generate(candidates, wageFirst, TODAY);
+
+		assertThat(results).extracting(RecommendationResult::jobPostingId).containsExactly(2L, 1L);
+		assertThat(results).extracting(RecommendationResult::matchScore)
+				.containsExactly(new BigDecimal("100.0"), new BigDecimal("80.0"));
 	}
 
 	@Test
@@ -59,7 +78,7 @@ class RecommendationGeneratorTest {
 
 	private RecommendationPreference preference() {
 		return new RecommendationPreference(
-				List.of(time()), latitude(), longitude(), 1000, 12_000, false,
+				List.of(time()), latitude(), longitude(), 1000, false,
 				List.of(new PreferredBusinessType("FOOD_CAFE", null)),
 				List.of(
 						RecommendationCriterion.WORK_TIME,
@@ -69,8 +88,12 @@ class RecommendationGeneratorTest {
 	}
 
 	private RecommendationCandidate candidate(long id) {
+		return candidate(id, 15_480);
+	}
+
+	private RecommendationCandidate candidate(long id, int wageAmount) {
 		return new RecommendationCandidate(id, JobPostingStatus.RECRUITING, TODAY, 0, false,
-				latitude(), longitude(), "HOURLY", 13_000, "FOOD_CAFE", null, List.of(time()));
+				latitude(), longitude(), "HOURLY", wageAmount, "FOOD_CAFE", null, List.of(time()));
 	}
 
 	private RecommendationTimeRange time() {
