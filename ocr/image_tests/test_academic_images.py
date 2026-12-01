@@ -14,11 +14,22 @@ class AcademicImageTest(unittest.TestCase):
         cls.engine = create_engine()
 
     def recognize(self, kind, filename):
-        with patch("main.create_engine", return_value=self.engine), TestClient(app) as client:
+        # These fixed fixtures are fictional. Include their recognized text on
+        # failure to distinguish image recognition from field parsing regressions.
+        texts = []
+        predict = self.engine.predict
+
+        def record(image):
+            results = list(predict(image))
+            texts.extend(text for result in results for text in result["rec_texts"])
+            return results
+
+        with patch.object(self.engine, "predict", side_effect=record), \
+                patch("main.create_engine", return_value=self.engine), TestClient(app) as client:
             response = client.post("/student/" + kind,
                                    content=(Path(__file__).parent / "fixtures" / filename).read_bytes(),
                                    headers={"Content-Type": "application/pdf"})
-        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.status_code, 200, (response.text, texts))
         self.assertEqual(response.headers["cache-control"], "no-store")
         return response.json()
 
