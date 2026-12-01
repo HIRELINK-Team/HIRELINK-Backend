@@ -1,0 +1,39 @@
+name: OCR image regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ocr/**'
+      - '.github/workflows/ocr-images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ocr-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  registration-images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: 'True'
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: ocr/requirements.txt
+      - name: Install production OCR dependencies
+        run: pip install -r ocr/requirements.txt
+      - name: Recognize synthetic registration card images
+        working-directory: ocr
+        run: python -m unittest discover -s image_tests -v
