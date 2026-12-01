@@ -14,22 +14,45 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.hirelink.domain.student.service.EmployerStudentDocumentService;
+import com.hirelink.domain.student.dto.EmployerStudentDocumentsResponse;
 import com.hirelink.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
-@Tag(name = "Employer Student Documents", description = "매칭된 유학생의 최종 등록 증명서 원본 열람")
+@Tag(name = "Employer Student Documents", description = "매칭된 유학생의 서류 현황 및 최종 등록 증명서 원본 열람")
 public class EmployerStudentDocumentController {
 	private final EmployerStudentDocumentService service;
 
 	public EmployerStudentDocumentController(EmployerStudentDocumentService service) {
 		this.service = service;
+	}
+
+	@GetMapping("/api/employers/me/matches/{matchId}/student-documents")
+	@Operation(summary = "채용 유학생 서류 현황 조회", description = "해당 채용 완료 매칭의 사업주만 조회한다. 유학생 본인 API의 최종 등록 데이터를 재사용하며 미확정 OCR 결과는 포함하지 않는다. 배지가 없어도 조회할 수 있다. 미등록 항목도 포함한 4종 목록과 등록 개수를 반환한다. 등록증 만료 여부와 등록 여부는 별개이며 expiresOn은 최종 확정 체류 만료일이다. 등록증 원본은 보관하지 않아 열람할 수 없다. 다른 서류는 originalAvailable이 true이면 기존 /student-documents/{kind} 원본 API를 사용한다. 삭제된 매칭, 최종 탈퇴 학생 또는 탈퇴 신청 후 정확히 30일이 지난 학생은 조회할 수 없다.")
+	@ApiResponses({
+		@ApiResponse(responseCode = "200", description = "서류 현황 (등록된 서류가 없어도 200)", content = @Content(mediaType = "application/json", schema = @Schema(implementation = EmployerStudentDocumentsResponse.class), examples = @ExampleObject(value = """
+			{"matchId":1,"totalCount":4,"registeredCount":2,"documents":[
+			{"kind":"registration","registered":true,"registeredAt":"2026-12-02T01:00:00Z","expiresOn":"2027-04-30","originalAvailable":false},
+			{"kind":"enrollment","registered":true,"registeredAt":"2026-12-02T01:10:00Z","expiresOn":null,"originalAvailable":true},
+			{"kind":"transcript","registered":false,"registeredAt":null,"expiresOn":null,"originalAvailable":false},
+			{"kind":"topik","registered":false,"registeredAt":null,"expiresOn":null,"originalAvailable":false}]}
+			"""))),
+		@ApiResponse(responseCode = "400", description = "INVALID_INPUT: 올바르지 않은 matchId", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+		@ApiResponse(responseCode = "401", description = "인증 필요", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+		@ApiResponse(responseCode = "403", description = "FORBIDDEN 또는 WITHDRAWN_ACCOUNT: 열람 권한 없음", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+		@ApiResponse(responseCode = "404", description = "EMPLOYMENT_MATCH_NOT_FOUND: 없거나 삭제된 매칭", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))})
+	public ResponseEntity<EmployerStudentDocumentsResponse> status(@AuthenticationPrincipal Jwt jwt,
+			@PathVariable @Positive Long matchId, HttpServletResponse response) {
+		response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+		return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+				.body(service.status(Long.valueOf(jwt.getSubject()), matchId));
 	}
 
 	@GetMapping("/api/employers/me/matches/{matchId}/student-documents/{kind}")

@@ -32,7 +32,7 @@
 
 사업주 상세의 `CAN_OPEN_WORK_ELIGIBILITY_ANALYSIS = false` 고정 차단을 API 호출로 교체하고 성공 응답으로 분석 화면을 표시한다. 사업주 토큰으로 `/api/students/me/working-conditions`를 호출하지 않는다. 캐시는 `no-store`이며 화면 재진입 시 현재 결과를 조회한다.
 
-이 응답에는 서류 원본·저장소 URL·등록번호·학생 전화번호가 없다. 기존 채용 상세의 프로필/공고와 이 응답의 분석 결과를 조합한다. 서류 원본 열람은 기존 `GET /api/employers/me/matches/{matchId}/student-documents/{kind}`를 사용한다. 이 API는 서류 목록/등록일 메타데이터 API를 추가하지 않는다.
+이 응답에는 서류 원본·저장소 URL·등록번호·학생 전화번호가 없다. 기존 채용 상세의 프로필/공고와 이 응답의 분석 결과를 조합한다. 서류 목록·등록일은 [사업주 서류 현황 API](employer-student-documents.md), 원본 열람은 기존 `GET /api/employers/me/matches/{matchId}/student-documents/{kind}`를 사용한다.
 
 ## 오류 처리
 
