@@ -320,7 +320,7 @@ class EmployerStudentDocumentIntegrationTest extends PostgreSQLIntegrationTest {
 		assertError(overview(employer, match), 403, "FORBIDDEN");
 		jdbc.update("UPDATE user_account SET withdrawn_at=null,withdrawal_requested_at=null WHERE id=?", student);
 		assertThat(overview(employer, match).statusCode()).isEqualTo(200);
-		jdbc.update("UPDATE user_account SET withdrawn_at=?,withdrawal_requested_at=?,withdrawal_finalized_at=? WHERE id=?", Timestamp.from(NOW), Timestamp.from(NOW), Timestamp.from(NOW), student);
+		jdbc.update("UPDATE user_account SET withdrawn_at=?,withdrawal_requested_at=?,withdrawal_finalized_at=?,withdrawal_retain_until=? WHERE id=?", Timestamp.from(NOW), Timestamp.from(NOW), Timestamp.from(NOW), Timestamp.from(NOW.atZone(java.time.ZoneId.of("Asia/Seoul")).plusYears(3).toInstant()), student);
 		assertError(overview(employer, match), 403, "FORBIDDEN");
 		verifyNoInteractions(storage, ocr);
 	}
