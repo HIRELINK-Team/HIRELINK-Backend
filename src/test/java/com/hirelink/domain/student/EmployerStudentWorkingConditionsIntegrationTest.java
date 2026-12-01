@@ -138,13 +138,17 @@ class EmployerStudentWorkingConditionsIntegrationTest extends PostgreSQLIntegrat
         assertThat(get(path(match), employer).statusCode()).isEqualTo(200);
         jdbc.update("UPDATE student_registration_verification SET stay_expires_on=? WHERE user_id=?", today.minusDays(1), student);
         error(get(path(match), employer), 403, "ACTIVE_BADGE_REQUIRED");
-        jdbc.update("UPDATE student_registration_verification SET stay_expires_on=?,card_verified_at=null WHERE user_id=?", today.plusDays(30), student);
+        jdbc.update("DELETE FROM student_registration_verification WHERE user_id=?", student);
         error(get(path(match), employer), 403, "ACTIVE_BADGE_REQUIRED");
-        jdbc.update("UPDATE student_registration_verification SET card_verified_at=now() WHERE user_id=?", student);
+        jdbc.update("""
+            INSERT INTO student_registration_verification(user_id,nationality,visa_code,stay_expires_on,card_verified_at,registered_at)
+            VALUES (?,'VN','D-2',?,now(),now())
+            """, student, today.plusDays(30));
         for (String kind : List.of("ENROLLMENT", "TRANSCRIPT", "TOPIK")) {
-            jdbc.update("UPDATE student_enrollment_document SET registered_at=null WHERE user_id=? AND document_type=?", student, kind);
+            String objectKey = jdbc.queryForObject("SELECT object_key FROM student_enrollment_document WHERE user_id=? AND document_type=?", String.class, student, kind);
+            jdbc.update("UPDATE student_enrollment_document SET object_key=null,registered_at=null WHERE user_id=? AND document_type=?", student, kind);
             error(get(path(match), employer), 403, "ACTIVE_BADGE_REQUIRED");
-            jdbc.update("UPDATE student_enrollment_document SET registered_at=now() WHERE user_id=? AND document_type=?", student, kind);
+            jdbc.update("UPDATE student_enrollment_document SET object_key=?,registered_at=now() WHERE user_id=? AND document_type=?", objectKey, student, kind);
         }
         jdbc.update("UPDATE student_profile SET hirelink_badge_issued_at=null WHERE id=?", student);
         error(get(path(match), employer), 403, "ACTIVE_BADGE_REQUIRED");
@@ -191,7 +195,7 @@ class EmployerStudentWorkingConditionsIntegrationTest extends PostgreSQLIntegrat
         assertThat(get(path(match), employer).statusCode()).isEqualTo(200);
         jdbc.update("UPDATE user_account SET withdrawn_at=now() WHERE id=?", student);
         error(get(path(match), employer), 403, "FORBIDDEN");
-        jdbc.update("UPDATE user_account SET withdrawal_requested_at=now(),withdrawal_finalized_at=now() WHERE id=?", student);
+        jdbc.update("UPDATE user_account SET withdrawal_requested_at=now(),withdrawal_finalized_at=now(),withdrawal_retain_until=now()+interval '3 years' WHERE id=?", student);
         error(get(path(match), employer), 403, "FORBIDDEN");
     }
 
