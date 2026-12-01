@@ -33,11 +33,11 @@ def enrollment_reading_lines(result):
         if not names:
             lines.append(" ".join(text for _, text, _ in row))
             continue
-        korean = any(re.search(r"[?-?]", text) for text in names)
+        korean = any(re.search(r"[가-힣]", text) for text in names)
         for _, text, _ in row:
             # Only a co-located English translation is redundant. A separate
             # school elsewhere remains a conflicting candidate.
-            if text in names and korean and not re.search(r"[?-?]", text):
+            if text in names and korean and not re.search(r"[가-힣]", text):
                 continue
             lines.append(text)
     return lines
