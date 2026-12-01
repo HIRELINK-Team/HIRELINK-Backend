@@ -8,8 +8,8 @@ from starlette.concurrency import run_in_threadpool
 from recognition import UnreadableDocument, create_engine, recognize_document
 from registration import extract_front, extract_back
 from stay_document import extract_stay_document
-from enrollment import extract_enrollment
-from academic import extract_transcript, extract_topik
+from enrollment import extract_enrollment, enrollment_reading_lines, enrollment_issuer_lines
+from academic import extract_transcript, extract_topik, transcript_reading_lines
 from student_document_errors import UnreadableStudentFields
 
 
@@ -61,12 +61,15 @@ async def registration_stay_document(request: Request):
 
 @app.post("/student/enrollment")
 async def student_enrollment(request: Request):
-    return await recognize_request(request, lambda engine, data, kind: recognize_document(engine, data, kind, extract_enrollment))
+    return await recognize_request(request, lambda engine, data, kind: recognize_document(
+        engine, data, kind, extract_enrollment, line_reader=enrollment_reading_lines,
+        issuer_reader=enrollment_issuer_lines))
 
 
 @app.post("/student/transcript")
 async def student_transcript(request: Request):
-    return await recognize_request(request, lambda engine, data, kind: recognize_document(engine, data, kind, extract_transcript))
+    return await recognize_request(request, lambda engine, data, kind: recognize_document(
+        engine, data, kind, extract_transcript, line_reader=transcript_reading_lines))
 
 
 @app.post("/student/topik")

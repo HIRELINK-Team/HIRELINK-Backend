@@ -68,14 +68,14 @@ def reading_lines(result, horizontal_only=False):
 
 
 def recognize_document(engine, data, content_type, extractor=extract_registration, max_pages=None,
-                       registration_card=False, image_threshold=None):
+                       registration_card=False, image_threshold=None, line_reader=None, issuer_reader=None):
     import numpy as np
     import pypdfium2 as pdfium
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     deadline = time.monotonic() + 30
 
-    def read_image(image, threshold=None):
+    def read_image(image, threshold=None, reader=None):
         if time.monotonic() > deadline:
             raise TimeoutError()
         with image.convert("RGB") as rgb:
@@ -91,9 +91,20 @@ def recognize_document(engine, data, content_type, extractor=extract_registratio
             results = list(engine.predict(pixels))
             if time.monotonic() > deadline:
                 raise TimeoutError()
-            return [line for result in results for line in reading_lines(result, horizontal_only=registration_card)]
+            selected_reader = reader or line_reader
+            return [line for result in results for line in (
+                selected_reader(result) if selected_reader else reading_lines(result, horizontal_only=registration_card))]
         finally:
             pixels.fill(0)
+
+    def read_page(image):
+        lines = read_image(image)
+        if issuer_reader:
+            # Read the printed issuer at a larger scale, suppressing a pale
+            # watermark/seal. Only explicit issuer lines reach the extractor.
+            with image.crop((0, int(image.height * 0.60), image.width, int(image.height * 0.90))) as footer:
+                lines.extend(read_image(footer, 128, issuer_reader))
+        return lines
 
     pages = []
     try:
@@ -104,11 +115,12 @@ def recognize_document(engine, data, content_type, extractor=extract_registratio
                 for index in range(len(document)):
                     page = document[index]
                     try:
-                        scale = min(2, MAX_IMAGE_EDGE / max(page.get_size()))
+                        edge = 2400 if issuer_reader else MAX_IMAGE_EDGE
+                        scale = min(3 if issuer_reader else 2, edge / max(page.get_size()))
                         bitmap = page.render(scale=scale)
                         try:
                             with bitmap.to_pil() as image:
-                                pages.append(read_image(image))
+                                pages.append(read_page(image))
                         finally:
                             bitmap.close()
                     finally:
@@ -127,7 +139,7 @@ def recognize_document(engine, data, content_type, extractor=extract_registratio
                                 # Faint text may disappear after thresholding. Retry
                                 # the original image within the same request budget.
                                 pass
-                        pages.append(read_image(oriented))
+                        pages.append(read_page(oriented))
     except TimeoutError:
         # TimeoutError is an OSError subclass, but is not a corrupt image.
         raise

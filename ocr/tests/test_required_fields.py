@@ -45,13 +45,13 @@ class RequiredFieldsTest(unittest.TestCase):
         with patch("main.create_engine", return_value=object()), TestClient(app) as client:
             for kind, lines, fields in cases:
                 with self.subTest(kind=kind), patch("main.recognize_document",
-                        side_effect=lambda engine, data, mime, extractor: extractor([lines])):
+                        side_effect=lambda engine, data, mime, extractor, **options: extractor([lines])):
                     response = client.post(f"/student/{kind}", content=b"%PDF-test", headers={"Content-Type": "application/pdf"})
                     self.assertEqual(response.status_code, 422)
                     self.assertEqual(response.json(), {"code": "OCR_REQUIRED_FIELDS_UNREADABLE", "fields": fields})
                     self.assertEqual(response.headers["cache-control"], "no-store")
                     self.assertNotIn("비공개", response.text)
-            with patch("main.recognize_document", side_effect=lambda engine, data, mime, extractor: extractor([["다른 서류"]])):
+            with patch("main.recognize_document", side_effect=lambda engine, data, mime, extractor, **options: extractor([["다른 서류"]])):
                 response = client.post("/student/enrollment", content=b"%PDF-test", headers={"Content-Type": "application/pdf"})
                 self.assertEqual(response.status_code, 422)
                 self.assertEqual(response.json(), {"code": "OCR_FAILED"})
