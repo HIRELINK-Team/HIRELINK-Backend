@@ -1040,7 +1040,8 @@ class SocialSignupRegistrationIntegrationTest extends PostgreSQLIntegrationTest 
 
 	@ParameterizedTest
 	@CsvSource({"D-4,UNSUPPORTED_VISA", "D-4-1,UNSUPPORTED_VISA", "D-4-7,UNSUPPORTED_VISA",
-		"D-2-7,UNSUPPORTED_VISA", "D-2-8,UNSUPPORTED_VISA", "D-10,UNREADABLE_REGISTRATION", "F-2,UNREADABLE_REGISTRATION"})
+		"D-2-7,UNSUPPORTED_VISA", "D-2-8,UNSUPPORTED_VISA", "D-10,UNREADABLE_REGISTRATION", "F-2,UNREADABLE_REGISTRATION",
+		"F-5,UNREADABLE_REGISTRATION"})
 	void unsupportedRegistrationInvalidatesPreviousResultAndCannotReachVerification(String visa, String expectedCode) throws Exception {
 		agree();
 		assertThat(upload("front").statusCode()).isEqualTo(200);

@@ -22,9 +22,68 @@ class RegistrationExtractionTest(unittest.TestCase):
                 extract_front([lines])
 
     def test_english_labels_next_lines_and_detailed_visa(self):
-        result = extract_front([["Residence Card", "0001015000000", "Full Name", "TEST STUDENT",
+        result = extract_front([["Residence Card", "Registration Number", "0001015000000", "Full Name", "TEST STUDENT",
                                  "Nationality: VN", "Status of Stay: D - 2 - 2", "Date of Issue: 2020-01-01"]])
         self.assertEqual(result["visaCode"], "D-2-2")
+
+    def test_country_region_and_bilingual_labels_on_same_or_following_rows(self):
+        for nationality in ["국가 / 지역: VIETNAM", "국 가 / 지 역 Country/Region VIETNAM",
+                            "국가/지역 (Country/Region): VIETNAM"]:
+            with self.subTest(nationality=nationality):
+                lines = ["외국인등록증 Residence Card", "외국인등록번호 Registration No. 000101-5000000",
+                         "성명 Name TEST STUDENT", nationality, "체류자격 Status 유학(D-2)",
+                         "발급일자 Issue Date 2024.01.01"]
+                result = extract_front([lines])
+                self.assertEqual(result["nationality"], "VIETNAM")
+                self.assertEqual(result["registrationNumber"], "0001015000000")
+                self.assertEqual(result["visaCode"], "D-2")
+        lines = ["Residence Card", "외국인등록번호", "(Registration Number)", "000101-5000000",
+                 "성명", "(Name)", "TEST STUDENT", "국가 / 지역", "(Country/Region)", "VIETNAM",
+                 "체류자격", "(Status)", "유학(D-2)", "발급일자", "(Issue Date)", "2024.01.01"]
+        result = extract_front([lines])
+        self.assertEqual(result["nationality"], "VIETNAM")
+        self.assertEqual(result["issueDate"], "2024-01-01")
+
+    def test_registration_number_is_taken_only_from_its_label(self):
+        self.assertEqual(extract_front([FRONT + ["기타 번호: 000101-6000000"]])["registrationNumber"],
+                         "0001015000000")
+        for number_line in ["000101-5000000", "외국인등록번호: 판독불가", "외국인등록번호: 123456-1234567",
+                            "외국인등록번호: 000101-5******", "외국인등록번호: 000101-5000000 000101-6000000"]:
+            with self.subTest(number_line=number_line), self.assertRaises(UnreadableDocument):
+                extract_front([[FRONT[0], number_line, *FRONT[2:], "다른 번호: 000101-5000000"]])
+
+    def test_permanent_resident_card_is_parsed_without_bypassing_eligibility(self):
+        for title in ["영주증", "PERMANENT RESIDENT CARD"]:
+            lines = [title, "외국인등록번호: 000101-5000000", "성명: TEST STUDENT",
+                     "국가 / 지역: VIETNAM", "체류자격 Status: 영주(F-5)", "발급일자: 2024.01.01"]
+            self.assertEqual(extract_front([lines])["visaCode"], "F-5")
+
+    def test_conflicting_labels_and_visa_codes_still_fail(self):
+        for lines in [FRONT + ["국가 / 지역: KOREA"],
+                      [line.replace("D-2", "유학(D-2) 또는 영주(F-5)") for line in FRONT],
+                      [line.replace("D-2", "유학(D-2") for line in FRONT],
+                      [line.replace("D-2", "유학") for line in FRONT]]:
+            with self.subTest(lines=lines), self.assertRaises(UnreadableDocument):
+                extract_front([lines])
+
+    def test_card_expiry_and_grouped_serial_ignore_address_report_dates(self):
+        for expiry in ["영주증 유효기간: 2033.04.01", "영주증 유효기간 (Card Expires): 2033.04.01",
+                       "Card Expires: 2033.04.01"]:
+            lines = ["일련번호 1-023-111-1111", expiry, "체류지(Address)", "신고일 체류지",
+                     "2023.04.01 테스트 주소", "2099.01.01 다른 주소"]
+            with self.subTest(expiry=expiry):
+                self.assertEqual(extract_back([lines]), {"stayExpiresOn": "2033-04-01",
+                                                         "serialNumber": "10231111111"})
+        lines = ["일련번호", "(Serial Number)", "1 - 023 - 111 - 1111", "영주증 유효기간",
+                 "(Card Expires)", "2033.04.01", "체류지(Address)", "신고일 2023.04.01"]
+        self.assertEqual(extract_back([lines])["serialNumber"], "10231111111")
+
+    def test_malformed_grouped_serial_and_conflicting_card_expiry_fail(self):
+        for serial in ["1-023-111-111", "10-23-111-1111", "1-023-III-1111", "1-023-111-1111 123", ""]:
+            with self.subTest(serial=serial), self.assertRaises(UnreadableDocument):
+                extract_back([["일련번호: " + serial, "Card Expires: 2033.04.01"]])
+        with self.assertRaises(UnreadableDocument):
+            extract_back([["Card Expires: 2033.04.01", "영주증 유효기간: 2034.04.01"]])
 
     def test_front_extracts_changed_visa_without_deciding_service_eligibility(self):
         for visa in ["D-10", "F-2", "E-7", "H-1"]:
