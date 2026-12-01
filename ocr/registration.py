@@ -8,17 +8,20 @@ from recognition import UnreadableDocument
 DATE = re.compile(r"(?<!\d)(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)")
 NUMBER = re.compile(r"(?<!\d)(\d{6})\s*-?\s*([5-8]\d{6})(?!\d)")
 LABELS = {
+    "registrationNumber": r"(?:외\s*국\s*인\s*)?등\s*록\s*번\s*호|(?:Alien\s*)?Registration\s*(?:Number|No\.?)",
     "name": r"성\s*명|(?:Full\s*)?Name",
-    "nationality": r"국\s*적(?:\s*/\s*지\s*역)?|Nationality|Country(?:\s*/\s*Region)?",
-    "visaCode": r"체\s*류\s*자\s*격|Status\s*of\s*Stay|Visa(?:\s*Type)?",
+    "nationality": r"국\s*적(?:\s*/\s*지\s*역)?|국\s*가\s*/\s*지\s*역|Nationality|Country(?:\s*/\s*Region)?",
+    "visaCode": r"체\s*류\s*자\s*격|Status(?:\s*of\s*Stay)?|Visa(?:\s*Type)?",
     "issueDate": r"발\s*급\s*(?:일\s*자|연\s*월\s*일|일)|Date\s*of\s*Issue|Issue\s*Date",
 }
-ALL_LABELS = re.compile("|".join(LABELS.values()) + r"|외\s*국\s*인\s*등\s*록\s*번\s*호|Registration\s*(?:No\.?|Number)", re.I)
-EXPIRY_LABEL = re.compile(r"체\s*류\s*(?:기\s*간\s*)?만\s*료\s*일|Expiry\s*Date|Expiration\s*Date|Period\s*of\s*Stay", re.I)
+ALL_LABELS = re.compile("|".join(LABELS.values()), re.I)
+EXPIRY_LABEL = re.compile(r"체\s*류\s*(?:기\s*간\s*)?만\s*료\s*일|영\s*주\s*증\s*유\s*효\s*기\s*간|Card\s*Expires|Expiry\s*Date|Expiration\s*Date|Period\s*of\s*Stay", re.I)
 TABLE_HEADER = re.compile(r"허\s*가\s*(?:일\s*자|일)|Date\s*of\s*Permission", re.I)
 END_HEADER = re.compile(r"만\s*료\s*(?:일\s*자|일)|Date\s*of\s*Expiry|Expiry\s*Date", re.I)
 SECTION_END = re.compile(r"체\s*류\s*지|Address|일\s*련\s*번\s*호|Serial|발\s*급", re.I)
-SERIAL_LABEL = re.compile(r"일\s*련\s*번\s*호|Serial\s*(?:No\.?|Number)|Card\s*(?:No\.?|Number)", re.I)
+SERIAL_LABEL = re.compile(r"일\s*련\s*번\s*호|Serial\s*(?:Number|No\.?)|Card\s*(?:Number|No\.?)", re.I)
+BACK_LABELS = re.compile("|".join([EXPIRY_LABEL.pattern, SERIAL_LABEL.pattern, SECTION_END.pattern,
+                                  r"신\s*고\s*일|Report\s*Date"]), re.I)
 
 
 def single(values):
@@ -35,23 +38,29 @@ def dates(text):
         raise UnreadableDocument() from None
 
 
-def labelled(lines, pattern):
+def labelled_values(lines, pattern, boundaries=ALL_LABELS):
     label = re.compile(pattern, re.I)
+    translated_label = re.compile(r"^(?:\(\s*)?(?:" + pattern + r")(?:\s*\))?", re.I)
     values = []
     for index, line in enumerate(lines):
         match = label.search(line)
         if match:
-            value = line[match.end():].strip(" :：/()")
-            # Korean and English labels may be printed together.
-            duplicate = label.match(value)
-            if duplicate:
-                value = value[duplicate.end():].strip(" :：/()")
-            if not value and index + 1 < len(lines):
-                value = lines[index + 1]
-            value = ALL_LABELS.split(value, maxsplit=1)[0].strip(" :：/()")
+            value = line[match.end():].lstrip(" :：/)")
+            # A translated heading may be on the same row or the next row.
+            for offset in range(3):
+                while duplicate := translated_label.match(value):
+                    value = value[duplicate.end():].lstrip(" :：/)")
+                if value or offset == 2 or index + offset + 1 >= len(lines):
+                    break
+                value = lines[index + offset + 1].strip()
+            value = boundaries.split(value, maxsplit=1)[0].strip(" :：/").rstrip(" (")
             if value:
                 values.append(value)
-    return single(values)
+    return values
+
+
+def labelled(lines, pattern):
+    return single(labelled_values(lines, pattern))
 
 
 def extract_front(pages):
@@ -59,12 +68,18 @@ def extract_front(pages):
         raise UnreadableDocument()
     lines = pages[0]
     title = " ".join(lines)
-    if not re.search(r"외\s*국\s*인\s*등\s*록\s*증|(?:Alien\s*Registration|Residence)\s*Card", title, re.I):
+    if not re.search(r"외\s*국\s*인\s*등\s*록\s*증|영\s*주\s*증|(?:Alien\s*Registration|Residence|Permanent\s*Resident)\s*Card", title, re.I):
         raise UnreadableDocument()
-    number = single("".join(match.groups()) for match in NUMBER.finditer(title))
+    number_match = NUMBER.fullmatch(labelled(lines, LABELS["registrationNumber"]))
+    if not number_match:
+        raise UnreadableDocument()
+    number = "".join(number_match.groups())
     name = labelled(lines, LABELS["name"])
     nationality = labelled(lines, LABELS["nationality"])
     visa = labelled(lines, LABELS["visaCode"])
+    description = re.fullmatch(r"[가-힣A-Za-z ]+\s*\(\s*([A-Z]\s*-\s*[0-9]{1,2}(?:\s*-\s*[0-9]{1,2})?)\s*\)", visa, re.I)
+    if description:
+        visa = description[1]
     if not re.fullmatch(r"[A-Z]\s*-\s*[0-9]{1,2}(?:\s*-\s*[0-9]{1,2})?", visa, re.I):
         raise UnreadableDocument()
     issued = single(dates(labelled(lines, LABELS["issueDate"])))
@@ -77,7 +92,7 @@ def extract_back(pages):
     if len(pages) != 1:
         raise UnreadableDocument()
     lines = pages[0]
-    expiries, serials, rows = [], [], []
+    expiries, serials, rows, outside_table = [], [], [], []
     in_table = False
     for index, line in enumerate(lines):
         if TABLE_HEADER.search(line):
@@ -88,14 +103,6 @@ def extract_back(pages):
             continue
         if SECTION_END.search(line):
             in_table = False
-        serial = SERIAL_LABEL.search(line)
-        if serial:
-            value = line[serial.end():].strip(" :：/()")
-            if not value and index + 1 < len(lines):
-                value = lines[index + 1].strip()
-            if not re.fullmatch(r"\d{11}", value):
-                raise UnreadableDocument()
-            serials.append(value)
         if in_table:
             values = dates(line)
             if values:
@@ -105,15 +112,19 @@ def extract_back(pages):
             elif re.search(r"\d", line):
                 raise UnreadableDocument()
         else:
-            expiry = EXPIRY_LABEL.search(line)
-            if expiry:
-                value = line[expiry.end():]
-                if not value.strip(" :：/()") and index + 1 < len(lines):
-                    value = lines[index + 1]
-                values = dates(value)
-                if len(values) not in (1, 2) or (len(values) == 2 and values[1] < values[0]):
-                    raise UnreadableDocument()
-                expiries.append(values[-1])
+            outside_table.append(line)
+    for value in labelled_values(lines, SERIAL_LABEL.pattern, BACK_LABELS):
+        compact = re.sub(r"\s", "", value)
+        if not re.fullmatch(r"(?:[0-9]{11}|[0-9]-[0-9]{3}-[0-9]{3}-[0-9]{4})", compact):
+            raise UnreadableDocument()
+        serials.append(compact.replace("-", ""))
+    if any(SERIAL_LABEL.search(line) for line in lines) and not serials:
+        raise UnreadableDocument()
+    for value in labelled_values(outside_table, EXPIRY_LABEL.pattern, BACK_LABELS):
+        values = dates(value)
+        if len(values) not in (1, 2) or (len(values) == 2 and values[1] < values[0]):
+            raise UnreadableDocument()
+        expiries.append(values[-1])
     if rows:
         latest_permission = max(start for start, _ in rows)
         expiries.append(single(end for start, end in rows if start == latest_permission))
