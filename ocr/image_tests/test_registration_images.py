@@ -36,4 +36,3 @@ class RegistrationImageTest(unittest.TestCase):
         self.assertEqual(self.recognize("permanent-resident-back.jpg", "image/jpeg", "back"), {
             "stayExpiresOn": "2033-04-01", "serialNumber": "10231111111",
         })
-
