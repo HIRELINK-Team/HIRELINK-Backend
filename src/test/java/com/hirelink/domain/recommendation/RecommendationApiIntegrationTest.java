@@ -67,7 +67,7 @@ class RecommendationApiIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
-	void createsAtMostThreeRecommendationsAndPersistsV1SnapshotAndReasons() throws Exception {
+	void createsAtMostThreeRecommendationsAndPersistsV2SnapshotAndReasons() throws Exception {
 		long student = createStudent(true);
 		long employer = createUser("EMPLOYER");
 		for (int index = 0; index < 4; index++) {
@@ -81,11 +81,12 @@ class RecommendationApiIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(body.path("recommendationCount").asInt()).isEqualTo(3);
 		Long batchId = body.path("batchId").asLong();
 		assertThat(jdbc.queryForObject("select algorithm_version from recommendation_batch where id = ?",
-				String.class, batchId)).isEqualTo("v1");
+				String.class, batchId)).isEqualTo("v2");
 		JsonNode snapshot = mapper.readTree(jdbc.queryForObject(
 				"select input_snapshot::text from recommendation_batch where id = ?", String.class, batchId));
 		assertThat(snapshot.path("priorities").size()).isEqualTo(4);
 		assertThat(snapshot.path("preferredLocation").path("radiusM").asString()).isEqualTo("3000");
+		assertThat(snapshot.has("minimumHourlyWage")).isFalse();
 		assertThat(jdbc.queryForList(
 				"select rank from recommendation where batch_id = ? order by rank", Short.class, batchId))
 				.containsExactly((short)1, (short)2, (short)3);
@@ -174,18 +175,77 @@ class RecommendationApiIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
-	void matchingConditionChangesStillRequireRefreshForListAndDetail() throws Exception {
+	void legacyMinimumHourlyWageDoesNotChangeRecommendations() throws Exception {
 		long student = createStudent(true);
 		long employer = createUser("EMPLOYER");
-		long posting = createPosting(employer, "조건 감지 공고", 13000, "RECRUITING");
-		body(post(token(student, "STUDENT"), "/api/recommendations"), 201);
-		long recommendation = jdbc.queryForObject(
-				"select id from recommendation where job_posting_id = ?", Long.class, posting);
+		createPosting(employer, "레거시 희망 시급", 13000, "RECRUITING");
+		String studentToken = token(student, "STUDENT");
+		JsonNode created = body(post(studentToken, "/api/recommendations"), 201);
+		JsonNode before = body(get(studentToken, "/api/recommendations"), 200);
 
-		jdbc.update("update student_job_preference set minimum_hourly_wage = 14000 where user_id = ?", student);
-		assertRefreshRequiredForListAndDetail(student, recommendation);
-		assertThat(body(post(token(student, "STUDENT"), "/api/recommendations/refresh"), 200)
-				.path("refreshed").asBoolean()).isTrue();
+		jdbc.update("update student_job_preference set minimum_hourly_wage = 999999 where user_id = ?", student);
+		JsonNode unchanged = body(get(studentToken, "/api/recommendations"), 200);
+
+		assertThat(unchanged.path("refreshRequired").asBoolean()).isFalse();
+		assertThat(unchanged.path("batchId").asLong()).isEqualTo(created.path("batchId").asLong());
+		assertThat(unchanged.path("recommendations")).isEqualTo(before.path("recommendations"));
+		assertThat(body(post(studentToken, "/api/recommendations/refresh"), 200)
+				.path("refreshed").asBoolean()).isFalse();
+	}
+
+	@Test
+	void createsInitialRecommendationsForSingleOvernightStudentAvailability() throws Exception {
+		long student = createStudent(true);
+		long employer = createUser("EMPLOYER");
+		jdbc.update("delete from student_preferred_work_time where user_id = ?", student);
+		jdbc.update("insert into student_preferred_work_time(user_id, day_of_week, start_time, end_time) "
+				+ "values (?, 'MON', '22:00', '02:00')", student);
+		long posting = createPosting(employer, "야간 최초 추천", 15_480, "RECRUITING");
+		jdbc.update("delete from job_posting_work_time where job_posting_id = ?", posting);
+		jdbc.update("insert into job_posting_work_time(job_posting_id, day_of_week, start_time, end_time) "
+				+ "values (?, 'MON', '22:00', '00:00'), (?, 'TUE', '00:00', '02:00')", posting, posting);
+
+		JsonNode created = body(post(token(student, "STUDENT"), "/api/recommendations"), 201);
+
+		assertThat(created.path("recommendationCount").asInt()).isOne();
+		JsonNode reason = recommendationReason(created.path("batchId").asLong());
+		assertThat(reason.path("criterionScores").path("WORK_TIME").decimalValue())
+				.isEqualByComparingTo("100.0");
+		assertThat(reason.path("recommendationReasons").toString())
+				.contains("급여가 높은 공고예요");
+	}
+
+	@Test
+	void appliesOvernightCalculationToManualAndAutomaticRefresh() throws Exception {
+		long student = createStudent(true);
+		long employer = createUser("EMPLOYER");
+		long posting = createPosting(employer, "야간 갱신 추천", 15_480, "RECRUITING");
+		String studentToken = token(student, "STUDENT");
+		JsonNode initial = body(post(studentToken, "/api/recommendations"), 201);
+
+		body(send("PATCH", "/api/students/me/matching-preferences", studentToken, """
+				{"preferredWorkTimes":[{"dayOfWeek":"MON","startTime":"22:00","endTime":"02:00"}]}
+				"""), 200);
+		replacePostingWorkTimes(posting, "MON", "22:00", "00:00", "TUE", "00:00", "02:00");
+		JsonNode manual = body(post(studentToken, "/api/recommendations/refresh"), 200);
+
+		assertThat(manual.path("refreshed").asBoolean()).isTrue();
+		assertThat(manual.path("batchId").asLong()).isNotEqualTo(initial.path("batchId").asLong());
+		assertThat(recommendationReason(manual.path("batchId").asLong())
+				.path("criterionScores").path("WORK_TIME").decimalValue()).isEqualByComparingTo("100.0");
+
+		body(send("PATCH", "/api/students/me/matching-preferences", studentToken, """
+				{"preferredWorkTimes":[{"dayOfWeek":"SUN","startTime":"23:00","endTime":"02:00"}]}
+				"""), 200);
+		replacePostingWorkTimes(posting, "SUN", "23:00", "00:00", "MON", "00:00", "02:00");
+		jdbc.update("update recommendation_batch set created_at = now() - interval '25 hours' where id = ?",
+				manual.path("batchId").asLong());
+
+		JsonNode automatic = body(get(studentToken, "/api/recommendations"), 200);
+
+		assertThat(automatic.path("batchId").asLong()).isNotEqualTo(manual.path("batchId").asLong());
+		assertThat(recommendationReason(automatic.path("batchId").asLong())
+				.path("criterionScores").path("WORK_TIME").decimalValue()).isEqualByComparingTo("100.0");
 	}
 
 	@Test
@@ -862,6 +922,21 @@ class RecommendationApiIntegrationTest extends PostgreSQLIntegrationTest {
 				values (?, 'MON', '10:00', '17:00')
 				""", posting);
 		return posting;
+	}
+
+	private void replacePostingWorkTimes(long posting, String firstDay, String firstStart, String firstEnd,
+			String secondDay, String secondStart, String secondEnd) {
+		jdbc.update("delete from job_posting_work_time where job_posting_id = ?", posting);
+		jdbc.update("""
+				insert into job_posting_work_time(job_posting_id, day_of_week, start_time, end_time)
+				values (?, ?, ?::time, ?::time), (?, ?, ?::time, ?::time)
+				""", posting, firstDay, firstStart, firstEnd, posting, secondDay, secondStart, secondEnd);
+	}
+
+	private JsonNode recommendationReason(long batchId) throws Exception {
+		return mapper.readTree(jdbc.queryForObject(
+				"select reason_json::text from recommendation where batch_id = ? order by rank limit 1",
+				String.class, batchId));
 	}
 
 	private HttpResponse<String> post(String token, String path) throws Exception {

@@ -15,29 +15,26 @@ class WageScoreCalculatorTest {
 			time("MON"), time("TUE"), time("WED"), time("THU"), time("FRI"));
 
 	@Test
-	void calculatesHourlyWageScoreAndCapsItAtOneHundred() {
-		assertThat(calculator.calculate("HOURLY", 9_000, 12_000, fortyHours)).isEqualByComparingTo("75.0");
-		assertThat(calculator.calculate("HOURLY", 15_000, 12_000, fortyHours)).isEqualByComparingTo("100.0");
+	void appliesHourlyWageScoreBoundariesAndLinearInterpolation() {
+		assertThat(calculator.calculate("HOURLY", 1, fortyHours)).isEqualByComparingTo("50.0");
+		assertThat(calculator.calculate("HOURLY", 10_320, fortyHours)).isEqualByComparingTo("50.0");
+		assertThat(calculator.calculate("HOURLY", 12_900, fortyHours)).isEqualByComparingTo("75.0");
+		assertThat(calculator.calculate("HOURLY", 15_480, fortyHours)).isEqualByComparingTo("100.0");
+		assertThat(calculator.calculate("HOURLY", 20_000, fortyHours)).isEqualByComparingTo("100.0");
 	}
 
 	@Test
-	void convertsMonthlyWageToHourlyWage() {
-		assertThat(calculator.calculate("MONTHLY", 2_086_000, 12_000, fortyHours))
+	void scoresMonthlyWageWithTheExistingHourlyConversion() {
+		assertThat(calculator.calculate("MONTHLY", 1_793_616, fortyHours))
+				.isEqualByComparingTo("50.0");
+		assertThat(calculator.calculate("MONTHLY", 2_690_424, fortyHours))
 				.isEqualByComparingTo("100.0");
-		assertThat(calculator.calculate("MONTHLY", 1_564_200, 12_000, fortyHours).doubleValue())
-				.isCloseTo(75.0, org.assertj.core.data.Offset.offset(0.0001));
-	}
-
-	@Test
-	void returnsOneHundredWhenMinimumHourlyWageIsUnset() {
-		assertThat(calculator.calculate("HOURLY", 1, null, fortyHours)).isEqualByComparingTo("100.0");
 	}
 
 	@Test
 	void exposesUnroundedConversionWithoutChangingRecommendationScorePrecision() {
 		var sixteenHours = List.of(time("MON"), time("TUE"));
 		assertThat(calculator.hourlyWage("MONTHLY", 869, sixteenHours)).isEqualByComparingTo("12.5000000000");
-		assertThat(calculator.calculate("MONTHLY", 869, 20, sixteenHours)).isEqualByComparingTo("62.5");
 		assertThat(calculator.hourlyWage("HOURLY", 12000, List.of())).isEqualByComparingTo("12000");
 		assertThatThrownBy(() -> calculator.hourlyWage("MONTHLY", 1000000, List.of()))
 				.isInstanceOf(IllegalArgumentException.class);
