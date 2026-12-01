@@ -6,11 +6,12 @@ from recognition import UnreadableDocument
 
 
 DATE = re.compile(r"(?<!\d)(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)")
-NUMBER = re.compile(r"(?<!\d)(\d{6})\s*-?\s*([5-8]\d{6})(?!\d)")
+# OCR transcribes the printed number; the caller validates identity and eligibility.
+NUMBER = re.compile(r"(?<!\d)(\d{6})\s*-?\s*(\d{7})(?!\d)")
 LABELS = {
     "registrationNumber": r"(?:외\s*국\s*인\s*)?등\s*록\s*번\s*호|(?:Alien\s*)?Registration\s*(?:Number|No\.?)",
     "name": r"성\s*명|(?:Full\s*)?Name",
-    "nationality": r"국\s*적(?:\s*/\s*지\s*역)?|국\s*가\s*/\s*지\s*역|Nationality|Country(?:\s*/\s*Region)?",
+    "nationality": r"국\s*적(?:\s*/\s*지\s*역)?|국\s*가\s*/?\s*지\s*역|Nationality|Country(?:\s*/\s*Region)?",
     "visaCode": r"체\s*류\s*자\s*격|Status(?:\s*of\s*Stay)?|Visa(?:\s*Type)?",
     "issueDate": r"발\s*급\s*(?:일\s*자|연\s*월\s*일|일)|Date\s*of\s*Issue|Issue\s*Date",
 }
@@ -53,7 +54,7 @@ def labelled_values(lines, pattern, boundaries=ALL_LABELS):
                 if value or offset == 2 or index + offset + 1 >= len(lines):
                     break
                 value = lines[index + offset + 1].strip()
-            value = boundaries.split(value, maxsplit=1)[0].strip(" :：/").rstrip(" (")
+            value = boundaries.split(value, maxsplit=1)[0].strip(" :：/•·").rstrip(" (")
             if value:
                 values.append(value)
     return values
@@ -74,7 +75,10 @@ def extract_front(pages):
     if not number_match:
         raise UnreadableDocument()
     number = "".join(number_match.groups())
-    name = labelled(lines, LABELS["name"])
+    names = labelled_values(lines, LABELS["name"])
+    # Cards may print an additional parenthesized Korean transliteration.
+    primary_names = [value for value in names if not re.fullmatch(r"\([가-힣\s]+\)", value)]
+    name = single(primary_names or names)
     nationality = labelled(lines, LABELS["nationality"])
     visa = labelled(lines, LABELS["visaCode"])
     description = re.fullmatch(r"[가-힣A-Za-z ]+\s*\(\s*([A-Z]\s*-\s*[0-9]{1,2}(?:\s*-\s*[0-9]{1,2})?)\s*\)", visa, re.I)

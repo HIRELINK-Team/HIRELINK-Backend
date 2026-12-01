@@ -47,3 +47,13 @@ class RegistrationExtractionTest(unittest.TestCase):
                       [[0, 41], [90, 41], [90, 61], [0, 61]],
                   ]}
         self.assertEqual(reading_lines(result), ["등록번호: 1234567890", "사업장소재지: 주소"])
+
+    def test_vertical_security_number_is_not_a_card_field(self):
+        result = {"rec_texts": ["등록번호: 000101-5000000", "987654", "성명: TEST STUDENT"],
+                  "rec_polys": [
+                      [[0, 0], [200, 0], [200, 20], [0, 20]],
+                      [[300, 0], [320, 0], [320, 160], [300, 160]],
+                      [[0, 40], [200, 40], [200, 60], [0, 60]],
+                  ]}
+        self.assertEqual(reading_lines(result, horizontal_only=True),
+                         ["등록번호: 000101-5000000", "성명: TEST STUDENT"])

@@ -47,7 +47,7 @@ class RegistrationExtractionTest(unittest.TestCase):
     def test_registration_number_is_taken_only_from_its_label(self):
         self.assertEqual(extract_front([FRONT + ["기타 번호: 000101-6000000"]])["registrationNumber"],
                          "0001015000000")
-        for number_line in ["000101-5000000", "외국인등록번호: 판독불가", "외국인등록번호: 123456-1234567",
+        for number_line in ["000101-5000000", "외국인등록번호: 판독불가", "외국인등록번호: 123456-123456",
                             "외국인등록번호: 000101-5******", "외국인등록번호: 000101-5000000 000101-6000000"]:
             with self.subTest(number_line=number_line), self.assertRaises(UnreadableDocument):
                 extract_front([[FRONT[0], number_line, *FRONT[2:], "다른 번호: 000101-5000000"]])
@@ -57,6 +57,22 @@ class RegistrationExtractionTest(unittest.TestCase):
             lines = [title, "외국인등록번호: 000101-5000000", "성명: TEST STUDENT",
                      "국가 / 지역: VIETNAM", "체류자격 Status: 영주(F-5)", "발급일자: 2024.01.01"]
             self.assertEqual(extract_front([lines])["visaCode"], "F-5")
+
+    def test_printed_number_is_transcribed_without_silently_correcting_digits(self):
+        for number in ["123456-1234567", "723456-1234567"]:
+            lines = [FRONT[0], "외국인등록번호: " + number, *FRONT[2:]]
+            self.assertEqual(extract_front([lines])["registrationNumber"], number.replace("-", ""))
+
+    def test_translated_name_does_not_override_primary_name(self):
+        lines = FRONT + ["Name (테스트)"]
+        self.assertEqual(extract_front([lines])["name"], "TEST STUDENT")
+        with self.assertRaises(UnreadableDocument):
+            extract_front([FRONT + ["Name ANOTHER STUDENT"]])
+
+    def test_bullet_before_address_does_not_become_an_expiry_value(self):
+        lines = ["일련번호 1-023-111-1111", "영주증유효기간:2033.04.01", "(Card Expires)",
+                 "•체류지(Address)", "신고일 체류지", "2023.04.01 예시 주소"]
+        self.assertEqual(extract_back([lines]), {"stayExpiresOn": "2033-04-01", "serialNumber": "10231111111"})
 
     def test_conflicting_labels_and_visa_codes_still_fail(self):
         for lines in [FRONT + ["국가 / 지역: KOREA"],
@@ -118,6 +134,7 @@ class RegistrationExtractionTest(unittest.TestCase):
                     self.assertEqual(response.status_code, 200)
                     self.assertEqual(response.headers["Cache-Control"], "no-store")
                     self.assertIs(recognize.call_args.args[3], extractor)
+                    self.assertTrue(recognize.call_args.kwargs["registration_card"])
                     recognize.reset_mock()
                     response = client.post("/registration/" + side, content=b"%PDF-test", headers={"Content-Type": "application/pdf"})
                     self.assertEqual(response.status_code, 415)

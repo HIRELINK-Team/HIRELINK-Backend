@@ -48,11 +48,15 @@ def extract_registration(pages):
     }
 
 
-def reading_lines(result):
+def reading_lines(result, horizontal_only=False):
     boxes = []
     for text, polygon in zip(result["rec_texts"], result["rec_polys"]):
         xs = [float(point[0]) for point in polygon]
         ys = [float(point[1]) for point in polygon]
+        # Rotated security printing is not a horizontal card field. Including its
+        # tall box can merge it with several unrelated labels and values.
+        if horizontal_only and max(ys) - min(ys) > (max(xs) - min(xs)) * 1.5:
+            continue
         boxes.append((sum(ys) / len(ys), min(xs), max(ys) - min(ys), text))
     rows = []
     for y, x, height, text in sorted(boxes):
@@ -63,22 +67,31 @@ def reading_lines(result):
     return [" ".join(text for _, text in sorted(row[2])) for row in rows]
 
 
-def recognize_document(engine, data, content_type, extractor=extract_registration, max_pages=None):
+def recognize_document(engine, data, content_type, extractor=extract_registration, max_pages=None,
+                       registration_card=False, image_threshold=None):
     import numpy as np
     import pypdfium2 as pdfium
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     deadline = time.monotonic() + 30
 
-    def read_image(image):
+    def read_image(image, threshold=None):
         if time.monotonic() > deadline:
             raise TimeoutError()
         with image.convert("RGB") as rgb:
             rgb.thumbnail((MAX_IMAGE_EDGE, MAX_IMAGE_EDGE))
-            pixels = np.array(rgb)[:, :, ::-1].copy()
+            if threshold is None:
+                pixels = np.array(rgb)[:, :, ::-1].copy()
+            else:
+                # Suppress the light security pattern while preserving dark print.
+                with ImageOps.grayscale(rgb) as gray, gray.point(lambda value: 255 if value > threshold else 0) as binary:
+                    with binary.convert("RGB") as prepared:
+                        pixels = np.array(prepared)[:, :, ::-1].copy()
         try:
             results = list(engine.predict(pixels))
-            return [line for result in results for line in reading_lines(result)]
+            if time.monotonic() > deadline:
+                raise TimeoutError()
+            return [line for result in results for line in reading_lines(result, horizontal_only=registration_card)]
         finally:
             pixels.fill(0)
 
@@ -107,7 +120,17 @@ def recognize_document(engine, data, content_type, extractor=extract_registratio
                     if image.format not in ({"WEBP"} if content_type == "image/webp" else {"PNG", "JPEG"}):
                         raise UnreadableDocument()
                     with ImageOps.exif_transpose(image) as oriented:
+                        if image_threshold is not None:
+                            try:
+                                return extractor([read_image(oriented, image_threshold)])
+                            except UnreadableDocument:
+                                # Faint text may disappear after thresholding. Retry
+                                # the original image within the same request budget.
+                                pass
                         pages.append(read_image(oriented))
+    except TimeoutError:
+        # TimeoutError is an OSError subclass, but is not a corrupt image.
+        raise
     except (UnidentifiedImageError, OSError, ValueError, pdfium.PdfiumError,
             Image.DecompressionBombWarning, Image.DecompressionBombError):
         raise UnreadableDocument() from None
