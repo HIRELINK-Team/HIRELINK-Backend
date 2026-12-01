@@ -31,9 +31,11 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: ocr/requirements.txt
+          cache-dependency-path: |
+            ocr/requirements.txt
+            ocr/requirements-test.txt
       - name: Install production OCR dependencies
-        run: pip install -r ocr/requirements.txt
+        run: pip install -r ocr/requirements.txt -r ocr/requirements-test.txt
       - name: Test OCR parsing and request handling with production dependencies
         working-directory: ocr
         run: python -m unittest discover -s tests
