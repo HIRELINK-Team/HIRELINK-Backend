@@ -32,3 +32,17 @@ class RegistrationImageTest(unittest.TestCase):
         self.assertEqual(self.recognize("permanent-resident-back.jpg", "image/jpeg", extract_back), {
             "stayExpiresOn": "2033-04-01", "serialNumber": "10231111111",
         })
+
+    def test_front_preprocessing_diagnostic(self):
+        import numpy as np
+        from PIL import Image, ImageOps
+        from recognition import reading_lines
+        with Image.open(FIXTURES / "permanent-resident-front.webp") as source:
+            for scale in (1.5, 2):
+                with source.convert("RGB").resize((int(source.width * scale), int(source.height * scale))) as resized:
+                    pixels = np.array(resized)[:, :, ::-1].copy()
+                    try:
+                        results = list(self.engine.predict(pixels))
+                        print(f"Synthetic front scale {scale}: {[reading_lines(r) for r in results]}", flush=True)
+                    finally:
+                        pixels.fill(0)
