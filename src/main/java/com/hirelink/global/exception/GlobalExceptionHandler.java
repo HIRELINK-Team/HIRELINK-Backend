@@ -33,6 +33,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				.body(new ErrorResponse("EMPLOYMENT_POPUP_NOTIFICATION_NOT_FOUND", exception.getMessage()));
 	}
 
+	@ExceptionHandler(VisaExpiryAccessRestrictedException.class)
+	public ResponseEntity<ErrorResponse> handleVisaExpiryAccessRestricted(
+			VisaExpiryAccessRestrictedException exception) {
+		return ResponseEntity.status(HttpStatus.FORBIDDEN)
+				.body(new ErrorResponse("VISA_EXPIRY_ACCESS_RESTRICTED", exception.getMessage()));
+	}
+
 	@ExceptionHandler(SocialAuthException.class)
 	public ResponseEntity<ErrorResponse> handleSocialAuth(SocialAuthException exception) {
 		return ResponseEntity.status(exception.getStatus())

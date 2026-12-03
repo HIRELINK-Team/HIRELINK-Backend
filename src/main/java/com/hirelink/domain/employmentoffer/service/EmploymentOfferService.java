@@ -25,6 +25,7 @@ import com.hirelink.domain.employmentoffer.repository.EmploymentOfferRepository;
 import com.hirelink.domain.member.entity.MemberRole;
 import com.hirelink.domain.member.entity.UserAccount;
 import com.hirelink.domain.member.repository.UserAccountRepository;
+import com.hirelink.domain.student.service.StudentVisaAccessPolicy;
 import com.hirelink.global.exception.ApplicationNotFoundException;
 import com.hirelink.global.exception.EmploymentOfferNotFoundException;
 import com.hirelink.global.exception.EmploymentOfferStateConflictException;
@@ -40,6 +41,7 @@ public class EmploymentOfferService {
 	private final EmploymentMatchRepository employmentMatchRepository;
 	private final EmploymentPopupNotificationService popupNotifications;
 	private final EmploymentSmsNotificationPublisher smsNotifications;
+	private final StudentVisaAccessPolicy visaAccessPolicy;
 	private final Clock clock;
 
 	public EmploymentOfferService(UserAccountRepository userAccountRepository,
@@ -48,13 +50,14 @@ public class EmploymentOfferService {
 			EmploymentMatchRepository employmentMatchRepository,
 			EmploymentPopupNotificationService popupNotifications,
 			EmploymentSmsNotificationPublisher smsNotifications,
-			Clock clock) {
+			StudentVisaAccessPolicy visaAccessPolicy, Clock clock) {
 		this.userAccountRepository = userAccountRepository;
 		this.applicationRepository = applicationRepository;
 		this.employmentOfferRepository = employmentOfferRepository;
 		this.employmentMatchRepository = employmentMatchRepository;
 		this.popupNotifications = popupNotifications;
 		this.smsNotifications = smsNotifications;
+		this.visaAccessPolicy = visaAccessPolicy;
 		this.clock = clock;
 	}
 
@@ -73,6 +76,7 @@ public class EmploymentOfferService {
 		if (application.getStudentProfile().getUserAccount().isWithdrawn()) {
 			throw new WithdrawnStudentOfferException();
 		}
+		visaAccessPolicy.requireHiringAccess(application.getStudentProfile().getId());
 		Instant offeredAt = now();
 		if (!application.getEmployerResponseDeadline().isAfter(offeredAt)
 				|| employmentOfferRepository.existsByApplicationId(applicationId) || !application.offer()) {
@@ -101,6 +105,7 @@ public class EmploymentOfferService {
 		if (!application.getStudentProfile().getId().equals(userId)) {
 			throw new AccessDeniedException("본인의 채용 제안만 수락할 수 있습니다.");
 		}
+		visaAccessPolicy.requireHiringAccess(userId);
 
 		Instant processedAt = now();
 		if (offer.getStatus() != EmploymentOfferStatus.PENDING

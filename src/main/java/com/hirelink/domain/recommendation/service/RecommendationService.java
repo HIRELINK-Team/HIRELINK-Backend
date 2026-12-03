@@ -34,6 +34,7 @@ import com.hirelink.domain.recommendation.repository.RecommendationBatchReposito
 import com.hirelink.domain.recommendation.repository.RecommendationRepository;
 import com.hirelink.domain.student.entity.StudentProfile;
 import com.hirelink.domain.student.repository.StudentProfileRepository;
+import com.hirelink.domain.student.service.StudentVisaAccessPolicy;
 import com.hirelink.global.exception.RecommendationNotFoundException;
 import com.hirelink.global.exception.RecommendationStateConflictException;
 import com.hirelink.global.exception.WithdrawnAccountException;
@@ -53,13 +54,14 @@ public class RecommendationService {
 	private final JobPostingWorkTimeRepository workTimeRepository;
 	private final RecommendationCalculationService calculationService;
 	private final RecommendationValidityChecker validityChecker;
+	private final StudentVisaAccessPolicy visaAccessPolicy;
 
 	public RecommendationService(UserAccountRepository userAccountRepository,
 			StudentProfileRepository studentProfileRepository, RecommendationBatchRepository batchRepository,
 			RecommendationRepository recommendationRepository, ApplicationRepository applicationRepository,
 			JobPostingWorkTimeRepository workTimeRepository,
 			RecommendationCalculationService calculationService,
-			RecommendationValidityChecker validityChecker) {
+			RecommendationValidityChecker validityChecker, StudentVisaAccessPolicy visaAccessPolicy) {
 		this.userAccountRepository = userAccountRepository;
 		this.studentProfileRepository = studentProfileRepository;
 		this.batchRepository = batchRepository;
@@ -68,6 +70,7 @@ public class RecommendationService {
 		this.workTimeRepository = workTimeRepository;
 		this.calculationService = calculationService;
 		this.validityChecker = validityChecker;
+		this.visaAccessPolicy = visaAccessPolicy;
 	}
 
 	@Transactional
@@ -75,6 +78,7 @@ public class RecommendationService {
 		UserAccount student = userAccountRepository.findByIdForUpdate(userId)
 				.orElseThrow(() -> new AuthenticationCredentialsNotFoundException("로그인이 필요합니다."));
 		validateStudent(student);
+		visaAccessPolicy.requireHiringAccess(userId);
 		if (batchRepository.existsByStudentProfileId(userId)) {
 			throw new RecommendationStateConflictException("최초 추천이 이미 생성되었습니다.");
 		}
@@ -92,6 +96,7 @@ public class RecommendationService {
 		UserAccount student = userAccountRepository.findByIdForUpdate(userId)
 				.orElseThrow(() -> new AuthenticationCredentialsNotFoundException("로그인이 필요합니다."));
 		validateStudent(student);
+		visaAccessPolicy.requireHiringAccess(userId);
 		RecommendationBatch currentBatch = latestBatch(userId);
 		List<Recommendation> currentRecommendations = recommendationRepository
 				.findAllByBatchIdOrderByRankAsc(currentBatch.getId());
@@ -119,6 +124,7 @@ public class RecommendationService {
 		UserAccount student = userAccountRepository.findByIdForUpdate(userId)
 				.orElseThrow(() -> new AuthenticationCredentialsNotFoundException("로그인이 필요합니다."));
 		validateStudent(student);
+		visaAccessPolicy.requireHiringAccess(userId);
 		RecommendationBatch batch = latestBatch(userId);
 		List<Recommendation> recommendations = recommendationRepository
 				.findAllByBatchIdOrderByRankAsc(batch.getId());
@@ -147,6 +153,7 @@ public class RecommendationService {
 	@Transactional(readOnly = true)
 	public RecommendationDetailResponse getRecommendation(Long userId, Long recommendationId) {
 		validateStudent(getCurrentUser(userId));
+		visaAccessPolicy.requireHiringAccess(userId);
 		Recommendation recommendation = recommendationRepository.findById(recommendationId)
 				.orElseThrow(RecommendationNotFoundException::new);
 		if (!recommendation.getBatch().getStudentProfile().getId().equals(userId)) {

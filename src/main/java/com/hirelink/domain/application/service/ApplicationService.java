@@ -53,6 +53,7 @@ import com.hirelink.domain.student.entity.StudentPreferredWorkTime;
 import com.hirelink.domain.student.entity.StudentProfile;
 import com.hirelink.domain.student.repository.StudentCareerRepository;
 import com.hirelink.domain.student.repository.StudentPreferredWorkTimeRepository;
+import com.hirelink.domain.student.service.StudentVisaAccessPolicy;
 import com.hirelink.global.exception.ApplicationCapacityExceededException;
 import com.hirelink.global.exception.ApplicationNotFoundException;
 import com.hirelink.global.exception.ApplicationStateConflictException;
@@ -92,6 +93,7 @@ public class ApplicationService {
 	private final EmploymentSmsNotificationPublisher smsNotifications;
 	private final SupabaseStorageClient storageClient;
 	private final WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy;
+	private final StudentVisaAccessPolicy visaAccessPolicy;
 	private final Clock clock;
 
 	public ApplicationService(UserAccountRepository userAccountRepository,
@@ -103,7 +105,8 @@ public class ApplicationService {
 			EmploymentMatchRepository employmentMatchRepository,
 			EmploymentPopupNotificationService popupNotifications,
 			EmploymentSmsNotificationPublisher smsNotifications, SupabaseStorageClient storageClient,
-			WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy, Clock clock) {
+			WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy,
+			StudentVisaAccessPolicy visaAccessPolicy, Clock clock) {
 		this.userAccountRepository = userAccountRepository;
 		this.applicationRepository = applicationRepository;
 		this.recommendationRepository = recommendationRepository;
@@ -117,12 +120,14 @@ public class ApplicationService {
 		this.smsNotifications = smsNotifications;
 		this.storageClient = storageClient;
 		this.studentDataMaskingPolicy = studentDataMaskingPolicy;
+		this.visaAccessPolicy = visaAccessPolicy;
 		this.clock = clock;
 	}
 
 	@Transactional
 	public ApplicationCreateResponse createApplication(Long userId, ApplicationCreateRequest request) {
 		UserAccount user = getStudentUser(userId);
+		visaAccessPolicy.requireHiringAccess(userId);
 		Recommendation recommendation = recommendationRepository.findById(request.recommendationId())
 				.orElseThrow(RecommendationNotFoundException::new);
 		StudentProfile studentProfile = recommendation.getBatch().getStudentProfile();
