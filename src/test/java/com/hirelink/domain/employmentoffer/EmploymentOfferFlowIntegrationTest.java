@@ -190,6 +190,41 @@ class EmploymentOfferFlowIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
+	void finalD10ChecksTargetStudentButStillAllowsRejectionAndNaturalExpiration() throws Exception {
+		LocalDate validExpiry = LocalDate.of(2027, 12, 31);
+		Fixture offerFixture = createApplication("WAITING_RESPONSE");
+		completeRegistration(offerFixture.studentId(), validExpiry);
+		jdbc.update("update student_registration_verification set visa_code = 'D-10' where user_id = ?",
+				offerFixture.studentId());
+
+		assertError(createOffer(token(offerFixture.employerId(), "EMPLOYER"),
+				Long.toString(offerFixture.applicationId())), 403, "D10_HIRING_ACCESS_RESTRICTED");
+		assertThat(jdbc.queryForObject("select status from application where id = ?", String.class,
+				offerFixture.applicationId())).isEqualTo("WAITING_RESPONSE");
+
+		Fixture rejectionFixture = createApplication("OFFERED");
+		completeRegistration(rejectionFixture.studentId(), validExpiry);
+		jdbc.update("update student_registration_verification set visa_code = 'D-10' where user_id = ?",
+				rejectionFixture.studentId());
+		long rejectedOffer = createPendingOffer(rejectionFixture.applicationId(), PROCESSING_TIME.plusSeconds(1));
+		String studentToken = token(rejectionFixture.studentId(), "STUDENT");
+		assertError(acceptOffer(studentToken, Long.toString(rejectedOffer)),
+				403, "D10_HIRING_ACCESS_RESTRICTED");
+		HttpResponse<String> rejected = client.send(request(studentToken,
+				"/api/offers/" + rejectedOffer + "/reject", "PATCH"), HttpResponse.BodyHandlers.ofString());
+		assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(200);
+
+		Fixture expirationFixture = createApplication("OFFERED");
+		completeRegistration(expirationFixture.studentId(), validExpiry);
+		jdbc.update("update student_registration_verification set visa_code = 'D-10' where user_id = ?",
+				expirationFixture.studentId());
+		long expiredOffer = createPendingOffer(expirationFixture.applicationId(), PROCESSING_TIME);
+		expirationProcessor.expireStudentResponse(expirationFixture.applicationId(), PROCESSING_TIME);
+		assertThat(jdbc.queryForObject("select status from employment_offer where id = ?", String.class,
+				expiredOffer)).isEqualTo("EXPIRED");
+	}
+
+	@Test
 	void validatesEmployerAccountOwnershipAndApplicationStateWhenCreating() throws Exception {
 		Fixture fixture = createApplication("WAITING_RESPONSE");
 		long otherEmployer = createUser("EMPLOYER");

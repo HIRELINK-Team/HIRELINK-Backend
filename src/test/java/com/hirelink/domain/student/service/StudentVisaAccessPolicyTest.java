@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import com.hirelink.domain.student.entity.StudentRegistrationVerification;
 import com.hirelink.domain.student.repository.StudentRegistrationVerificationRepository;
+import com.hirelink.global.exception.D10HiringAccessRestrictedException;
 import com.hirelink.global.exception.VisaExpiryAccessRestrictedException;
 
 class StudentVisaAccessPolicyTest {
@@ -51,12 +52,40 @@ class StudentVisaAccessPolicyTest {
 		assertThatCode(() -> policy.requireHiringAccess(STUDENT_ID)).doesNotThrowAnyException();
 	}
 
+	@Test
+	void restrictsOnlyFinalD10WithDistinctReason() {
+		StudentRegistrationVerification registration = mock(StudentRegistrationVerification.class);
+		when(registration.getVisaCode()).thenReturn("D-10");
+		when(registration.getStayExpiresOn()).thenReturn(LocalDate.of(2027, 12, 31));
+		when(registrations.findById(STUDENT_ID)).thenReturn(Optional.of(registration));
+		var policy = new StudentVisaAccessPolicy(registrations,
+				Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC));
+
+		assertThat(policy.hiringAccessRestriction(STUDENT_ID))
+				.isEqualTo(StudentVisaAccessPolicy.HiringAccessRestriction.D10);
+		assertThatThrownBy(() -> policy.requireHiringAccess(STUDENT_ID))
+				.isInstanceOf(D10HiringAccessRestrictedException.class);
+	}
+
+	@Test
+	void doesNotExpandD10RestrictionToOtherFinalVisaCodes() {
+		StudentRegistrationVerification registration = mock(StudentRegistrationVerification.class);
+		when(registration.getVisaCode()).thenReturn("F-2");
+		when(registration.getStayExpiresOn()).thenReturn(LocalDate.of(2027, 12, 31));
+		when(registrations.findById(STUDENT_ID)).thenReturn(Optional.of(registration));
+		var policy = new StudentVisaAccessPolicy(registrations,
+				Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"), ZoneOffset.UTC));
+
+		assertThatCode(() -> policy.requireHiringAccess(STUDENT_ID)).doesNotThrowAnyException();
+	}
+
 	private void assertAllowed(LocalDate expiry, String instant) {
 		assertThat(policy(expiry, instant).isHiringAccessRestricted(STUDENT_ID)).isFalse();
 	}
 
 	private StudentVisaAccessPolicy policy(LocalDate expiry, String instant) {
 		StudentRegistrationVerification registration = mock(StudentRegistrationVerification.class);
+		when(registration.getVisaCode()).thenReturn("D-2");
 		when(registration.getStayExpiresOn()).thenReturn(expiry);
 		when(registrations.findById(STUDENT_ID)).thenReturn(Optional.of(registration));
 		return new StudentVisaAccessPolicy(registrations,

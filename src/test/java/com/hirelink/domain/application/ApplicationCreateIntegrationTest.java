@@ -167,6 +167,38 @@ class ApplicationCreateIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
+	void finalD10BlocksOnlyNewApplicationAndKeepsExistingApplicationWithdrawal() throws Exception {
+		LocalDate today = LocalDate.now(KOREA_ZONE);
+		long employer = createUser("EMPLOYER", "사업주");
+		long firstPosting = createPosting(employer, "RECRUITING", today.plusDays(3), today.plusDays(1));
+		long secondPosting = createPosting(employer, "RECRUITING", today.plusDays(3), today.plusDays(1));
+		long student = createStudent("지원자");
+		long firstRecommendation = createRecommendation(student, firstPosting, false);
+		long secondRecommendation = createRecommendation(student, secondPosting, false);
+		completeRegistration(student, today.plusDays(90));
+		String studentToken = token(student, "STUDENT");
+		HttpResponse<String> allowed = create(studentToken, firstRecommendation, today.plusDays(4));
+		long applicationId = mapper.readTree(allowed.body()).path("applicationId").asLong();
+
+		jdbc.update("update student_registration_verification set visa_code = 'D-10' where user_id = ?", student);
+		assertError(create(studentToken, secondRecommendation, today.plusDays(4)),
+				403, "D10_HIRING_ACCESS_RESTRICTED");
+		assertThat(applicationCount()).isOne();
+		HttpRequest listRequest = HttpRequest.newBuilder(
+				URI.create("http://localhost:" + port + "/api/applications/me"))
+				.timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + studentToken).GET().build();
+		HttpResponse<String> list = client.send(listRequest, HttpResponse.BodyHandlers.ofString());
+		assertThat(list.statusCode()).as(list.body()).isEqualTo(200);
+
+		HttpRequest withdrawRequest = HttpRequest.newBuilder(
+				URI.create("http://localhost:" + port + "/api/applications/" + applicationId + "/withdraw"))
+				.timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + studentToken)
+				.method("PATCH", HttpRequest.BodyPublishers.noBody()).build();
+		HttpResponse<String> withdrawn = client.send(withdrawRequest, HttpResponse.BodyHandlers.ofString());
+		assertThat(withdrawn.statusCode()).as(withdrawn.body()).isEqualTo(200);
+	}
+
+	@Test
 	void rejectsWrongRoleAndAnotherStudentsRecommendation() throws Exception {
 		long employer = createUser("EMPLOYER", "사업주");
 		long posting = createPosting(employer, "RECRUITING", LocalDate.now(KOREA_ZONE).plusDays(1),
