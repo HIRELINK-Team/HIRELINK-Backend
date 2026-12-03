@@ -874,7 +874,34 @@ class RecommendationApiIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
-	void swaggerDocumentsVisaExpiryRestrictionOnEveryBlockedApi() throws Exception {
+	void finalD10BlocksEveryRecommendationEntryPointBeforeAutoRefresh() throws Exception {
+		LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+		long student = createStudent(true);
+		long employer = createUser("EMPLOYER");
+		createPosting(employer, "D-10 제한 공고", 13000, "RECRUITING");
+		completeRegistrationAndBadge(student, today.plusDays(90));
+		String studentToken = token(student, "STUDENT");
+		JsonNode created = body(post(studentToken, "/api/recommendations"), 201);
+		long batchId = created.path("batchId").asLong();
+		long recommendationId = jdbc.queryForObject(
+				"select id from recommendation where batch_id = ? order by rank limit 1", Long.class, batchId);
+		jdbc.update("update student_registration_verification set visa_code = 'D-10' where user_id = ?", student);
+		jdbc.update("update recommendation_batch set created_at = now() - interval '25 hours' where id = ?", batchId);
+		int batchCount = count("recommendation_batch");
+
+		assertError(get(studentToken, "/api/recommendations"), 403, "D10_HIRING_ACCESS_RESTRICTED");
+		assertThat(count("recommendation_batch")).isEqualTo(batchCount);
+		assertError(get(studentToken, "/api/recommendations/" + recommendationId),
+				403, "D10_HIRING_ACCESS_RESTRICTED");
+		assertError(post(studentToken, "/api/recommendations/refresh"),
+				403, "D10_HIRING_ACCESS_RESTRICTED");
+		assertError(post(studentToken, "/api/recommendations"),
+				403, "D10_HIRING_ACCESS_RESTRICTED");
+		assertThat(count("recommendation_batch")).isEqualTo(batchCount);
+	}
+
+	@Test
+	void swaggerDocumentsD10AndVisaExpiryRestrictionsOnEveryBlockedApi() throws Exception {
 		HttpResponse<String> response = get(null, "/v3/api-docs");
 		assertThat(response.statusCode()).isEqualTo(200);
 		JsonNode paths = mapper.readTree(response.body()).path("paths");
@@ -889,7 +916,10 @@ class RecommendationApiIntegrationTest extends PostgreSQLIntegrationTest {
 			JsonNode forbidden = paths.path(operation.getKey()).path(operation.getValue())
 					.path("responses").path("403");
 			assertThat(forbidden.path("description").asString())
-					.as(operation.getKey()).contains("VISA_EXPIRY_ACCESS_RESTRICTED");
+					.as(operation.getKey()).contains("D10_HIRING_ACCESS_RESTRICTED", "VISA_EXPIRY_ACCESS_RESTRICTED");
+			assertThat(forbidden.path("content").path("application/json").path("examples")
+					.path("D10_HIRING_ACCESS_RESTRICTED").path("value").path("code").asString())
+					.as(operation.getKey()).isEqualTo("D10_HIRING_ACCESS_RESTRICTED");
 			assertThat(forbidden.path("content").path("application/json").path("examples")
 					.path("VISA_EXPIRY_ACCESS_RESTRICTED").path("value").path("code").asString())
 					.as(operation.getKey()).isEqualTo("VISA_EXPIRY_ACCESS_RESTRICTED");
@@ -897,7 +927,10 @@ class RecommendationApiIntegrationTest extends PostgreSQLIntegrationTest {
 		JsonNode initialForbidden = paths.path("/api/recommendations").path("post")
 				.path("responses").path("403");
 		assertThat(initialForbidden.path("description").asString())
-				.contains("VISA_EXPIRY_ACCESS_RESTRICTED");
+				.contains("D10_HIRING_ACCESS_RESTRICTED", "VISA_EXPIRY_ACCESS_RESTRICTED");
+		assertThat(initialForbidden.path("content").path("application/json").path("examples")
+				.path("D10_HIRING_ACCESS_RESTRICTED").path("value").path("code").asString())
+				.isEqualTo("D10_HIRING_ACCESS_RESTRICTED");
 		assertThat(initialForbidden.path("content").path("application/json").path("examples")
 				.path("VISA_EXPIRY_ACCESS_RESTRICTED").path("value").path("code").asString())
 				.isEqualTo("VISA_EXPIRY_ACCESS_RESTRICTED");

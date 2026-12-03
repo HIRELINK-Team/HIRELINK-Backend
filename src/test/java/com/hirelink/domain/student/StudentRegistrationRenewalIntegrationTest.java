@@ -30,6 +30,7 @@ import com.hirelink.domain.student.dto.AcademicExtraction;
 import com.hirelink.domain.student.dto.EnrollmentExtraction;
 import com.hirelink.global.exception.SocialAuthException;
 import com.hirelink.domain.student.service.StudentVisaAccessPolicy;
+import com.hirelink.global.exception.D10HiringAccessRestrictedException;
 import com.hirelink.global.exception.VisaExpiryAccessRestrictedException;
 import com.hirelink.support.PostgreSQLIntegrationTest;
 import tools.jackson.databind.ObjectMapper;
@@ -293,6 +294,7 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
     @ParameterizedTest @ValueSource(booleans={false,true})
     void unsupportedVisaPublishesAllVerifiedInformationOnlyAtFinalConfirmation(boolean usePdf) throws Exception {
         documents(); oldBadge(); var before=snapshot(); var originals=jdbc.queryForList("select * from student_enrollment_document where user_id=?",user);
+		assertThatCode(() -> visaAccessPolicy.requireHiringAccess(user)).doesNotThrowAnyException();
         when(ocr.recognize(any(),anyString(),eq(true))).thenReturn(mapper.createObjectNode()
             .put("name","UPDATED NAME").put("nationality","KR").put("visaCode","D-10")
             .put("registrationNumber",NUMBER).put("issueDate","2020-01-01"));
@@ -303,6 +305,7 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         var pending=mapper.readTree(send("GET","/api/students/me/registration",user).body());
         assertThat(pending.path("registrationVisaCode").asString()).isEqualTo("D-2");
         assertThat(pending.path("name").asString()).isEqualTo("학생");
+		assertThatCode(() -> visaAccessPolicy.requireHiringAccess(user)).doesNotThrowAnyException();
         var response=confirm(id); assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         var result=mapper.readTree(response.body());
         assertThat(result.path("name").asString()).isEqualTo("UPDATED NAME");
@@ -319,6 +322,8 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         assertThat(jdbc.queryForList("select * from student_enrollment_document where user_id=?",user)).isEqualTo(originals);
         assertThat(mapper.readTree(send("GET","/api/students/me/profile",user).body()).path("visaCode").asString()).isEqualTo("D-10");
         assertThat(mapper.readTree(send("GET","/api/students/me/registration",user).body())).isEqualTo(result);
+		assertThatThrownBy(() -> visaAccessPolicy.requireHiringAccess(user))
+			.isInstanceOf(D10HiringAccessRestrictedException.class);
         verify(apick,times(1)).verify(NUMBER,LocalDate.of(2020,1,1),SERIAL);
     }
 
@@ -326,7 +331,11 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         documents(); oldBadge();
         jdbc.update("update student_registration_verification set visa_code='D-10' where user_id=?",user);
         jdbc.update("update student_profile set visa_code='D-10',study_program_id=(select id from study_program where program_name='석사') where id=?",user);
+		assertThatThrownBy(() -> visaAccessPolicy.requireHiringAccess(user))
+			.isInstanceOf(D10HiringAccessRestrictedException.class);
         var id=front(); back(id);
+		assertThatThrownBy(() -> visaAccessPolicy.requireHiringAccess(user))
+			.isInstanceOf(D10HiringAccessRestrictedException.class);
         var response=confirm(id); assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         var result=mapper.readTree(response.body());
         assertThat(result.path("visaCode").asString()).isEqualTo("D-2-3");
@@ -336,6 +345,7 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         assertThat(result.path("active").asBoolean()).isTrue();
         assertThat(jdbc.queryForObject("select name from user_account where id=?",String.class,user)).isEqualTo("LIN MAI");
         assertThat(issued()).isAfter(Instant.parse("2020-01-01T00:00:00Z"));
+		assertThatCode(() -> visaAccessPolicy.requireHiringAccess(user)).doesNotThrowAnyException();
     }
 
     @Test void missingSavedProgramDoesNotInventDetailedVisaOrIssueNewBadge() throws Exception {
