@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import org.springframework.stereotype.Component;
 
 import com.hirelink.domain.student.repository.StudentRegistrationVerificationRepository;
+import com.hirelink.global.exception.D10HiringAccessRestrictedException;
 import com.hirelink.global.exception.VisaExpiryAccessRestrictedException;
 
 @Component
@@ -24,19 +25,37 @@ public class StudentVisaAccessPolicy {
 	}
 
 	public void requireHiringAccess(Long studentId) {
-		if (isHiringAccessRestricted(studentId)) {
+		HiringAccessRestriction restriction = hiringAccessRestriction(studentId);
+		if (restriction == HiringAccessRestriction.D10) {
+			throw new D10HiringAccessRestrictedException();
+		}
+		if (restriction == HiringAccessRestriction.VISA_EXPIRY) {
 			throw new VisaExpiryAccessRestrictedException();
 		}
 	}
 
 	public boolean isHiringAccessRestricted(Long studentId) {
-		LocalDate expiry = registrations.findById(studentId)
-				.map(registration -> registration.getStayExpiresOn())
-				.orElse(null);
-		if (expiry == null) {
-			return false;
+		return hiringAccessRestriction(studentId) != HiringAccessRestriction.NONE;
+	}
+
+	public HiringAccessRestriction hiringAccessRestriction(Long studentId) {
+		var registration = registrations.findById(studentId).orElse(null);
+		if (registration == null) {
+			return HiringAccessRestriction.NONE;
 		}
+		if ("D-10".equals(registration.getVisaCode())) {
+			return HiringAccessRestriction.D10;
+		}
+		LocalDate expiry = registration.getStayExpiresOn();
 		LocalDate today = LocalDate.now(clock.withZone(KOREA_ZONE));
-		return today.isAfter(expiry.plusDays(GRACE_PERIOD_DAYS));
+		return today.isAfter(expiry.plusDays(GRACE_PERIOD_DAYS))
+				? HiringAccessRestriction.VISA_EXPIRY
+				: HiringAccessRestriction.NONE;
+	}
+
+	public enum HiringAccessRestriction {
+		NONE,
+		D10,
+		VISA_EXPIRY
 	}
 }
