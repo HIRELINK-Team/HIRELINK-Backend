@@ -12,6 +12,7 @@ import java.sql.Connection;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
@@ -148,6 +149,44 @@ class EmploymentOfferFlowIntegrationTest extends PostgreSQLIntegrationTest {
 				.containsEntry("employment_offer_id", offerId);
 		verify(smsNotifications).offerCreated(any(EmploymentOffer.class));
 		verify(smsNotifications).offerAccepted(any(EmploymentOffer.class));
+	}
+
+	@Test
+	void restrictionChecksTargetStudentButStillAllowsRejectionAndNaturalExpiration() throws Exception {
+		LocalDate restrictedExpiry = LocalDate.of(2026, 10, 1);
+		Fixture offerFixture = createApplication("WAITING_RESPONSE");
+		completeRegistration(offerFixture.studentId(), restrictedExpiry);
+
+		assertError(createOffer(token(offerFixture.employerId(), "EMPLOYER"),
+				Long.toString(offerFixture.applicationId())), 403, "VISA_EXPIRY_ACCESS_RESTRICTED");
+		assertThat(jdbc.queryForObject("select status from application where id = ?", String.class,
+				offerFixture.applicationId())).isEqualTo("WAITING_RESPONSE");
+		jdbc.update("update application set employer_response_deadline = ? where id = ?",
+				OffsetDateTime.ofInstant(PROCESSING_TIME, ZoneOffset.UTC), offerFixture.applicationId());
+		expirationProcessor.expireEmployerResponse(offerFixture.applicationId(), PROCESSING_TIME);
+		assertThat(jdbc.queryForObject("select end_reason from application where id = ?", String.class,
+				offerFixture.applicationId())).isEqualTo("EMPLOYER_RESPONSE_EXPIRED");
+
+		Fixture rejectionFixture = createApplication("OFFERED");
+		completeRegistration(rejectionFixture.studentId(), restrictedExpiry);
+		long rejectedOffer = createPendingOffer(rejectionFixture.applicationId(), PROCESSING_TIME.plusSeconds(1));
+		String restrictedStudentToken = token(rejectionFixture.studentId(), "STUDENT");
+		assertError(acceptOffer(restrictedStudentToken, Long.toString(rejectedOffer)),
+				403, "VISA_EXPIRY_ACCESS_RESTRICTED");
+		HttpResponse<String> rejected = client.send(request(restrictedStudentToken,
+				"/api/offers/" + rejectedOffer + "/reject", "PATCH"), HttpResponse.BodyHandlers.ofString());
+		assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(200);
+		assertThat(jdbc.queryForObject("select status from employment_offer where id = ?", String.class,
+				rejectedOffer)).isEqualTo("REJECTED");
+
+		Fixture expirationFixture = createApplication("OFFERED");
+		completeRegistration(expirationFixture.studentId(), restrictedExpiry);
+		long expiredOffer = createPendingOffer(expirationFixture.applicationId(), PROCESSING_TIME);
+		expirationProcessor.expireStudentResponse(expirationFixture.applicationId(), PROCESSING_TIME);
+		assertThat(jdbc.queryForObject("select status from employment_offer where id = ?", String.class,
+				expiredOffer)).isEqualTo("EXPIRED");
+		assertThat(jdbc.queryForObject("select end_reason from application where id = ?", String.class,
+				expirationFixture.applicationId())).isEqualTo("STUDENT_RESPONSE_EXPIRED");
 	}
 
 	@Test
@@ -401,6 +440,13 @@ class EmploymentOfferFlowIntegrationTest extends PostgreSQLIntegrationTest {
 				values (?, '2000-01-01', 'VN', '서울', 'INTERMEDIATE')
 				""", student);
 		return student;
+	}
+
+	private void completeRegistration(long student, LocalDate expiry) {
+		jdbc.update("update student_profile set stay_expiration_date = ?, visa_code = 'D-2-2', "
+				+ "onboarding_completed_at = now() where id = ?", expiry, student);
+		jdbc.update("insert into student_registration_verification(user_id,nationality,visa_code,stay_expires_on,"
+				+ "card_verified_at,registered_at) values (?,'VN','D-2',?,now(),now())", student, expiry);
 	}
 
 	private long createPosting(long employer) {

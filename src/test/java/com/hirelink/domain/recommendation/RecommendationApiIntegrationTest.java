@@ -11,9 +11,11 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -818,9 +820,100 @@ class RecommendationApiIntegrationTest extends PostgreSQLIntegrationTest {
 		JsonNode employerMatchDetail = body(get(employerToken, "/api/matches/" + matchId), 200);
 		assertThat(employerMatchDetail.path("contact").path("name").asString()).isEqualTo("통합 유학생");
 		assertThat(employerMatchDetail.path("contact").path("phoneNumber").asString()).isEqualTo("010-1111-1111");
+
+		completeRegistrationAndBadge(student,
+				LocalDate.now(ZoneId.of("Asia/Seoul")).minusDays(31));
+		assertThat(body(get(studentToken, "/api/applications/me"), 200)
+				.path("applications").get(0).path("applicationId").asLong()).isEqualTo(applicationId);
+		assertThat(body(get(studentToken, "/api/applications/" + applicationId), 200)
+				.path("matchId").asLong()).isEqualTo(matchId);
+		assertThat(body(get(studentToken, "/api/matches/me"), 200)
+				.path("matches").get(0).path("matchId").asLong()).isEqualTo(matchId);
+		assertThat(body(get(studentToken, "/api/matches/" + matchId), 200)
+				.path("matchId").asLong()).isEqualTo(matchId);
 		assertThat(jdbc.queryForObject("select status from application where id = ?", String.class, applicationId))
 				.isEqualTo("COMPLETED");
 		assertThat(count("employment_match")).isOne();
+	}
+
+	@Test
+	void gracePeriodAllowsInactiveBadgeAndRestrictionBlocksEveryRecommendationEntryPointBeforeAutoRefresh()
+			throws Exception {
+		LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+		long student = createStudent(true);
+		long employer = createUser("EMPLOYER");
+		createPosting(employer, "체류기간 경계 공고", 13000, "RECRUITING");
+		completeRegistrationAndBadge(student, today.minusDays(1));
+		String studentToken = token(student, "STUDENT");
+
+		assertThat(body(get(studentToken, "/api/students/me/badge"), 200)
+				.path("active").asBoolean()).isFalse();
+		JsonNode created = body(post(studentToken, "/api/recommendations"), 201);
+		long batchId = created.path("batchId").asLong();
+		long recommendationId = jdbc.queryForObject(
+				"select id from recommendation where batch_id = ? order by rank limit 1", Long.class, batchId);
+
+		jdbc.update("update student_registration_verification set stay_expires_on = ? where user_id = ?",
+				today.minusDays(30), student);
+		body(get(studentToken, "/api/recommendations"), 200);
+
+		jdbc.update("update student_registration_verification set stay_expires_on = ? where user_id = ?",
+				today.minusDays(31), student);
+		jdbc.update("update recommendation_batch set created_at = now() - interval '25 hours' where id = ?", batchId);
+		int batchCount = count("recommendation_batch");
+
+		assertError(get(studentToken, "/api/recommendations"), 403, "VISA_EXPIRY_ACCESS_RESTRICTED");
+		assertThat(count("recommendation_batch")).isEqualTo(batchCount);
+		assertError(get(studentToken, "/api/recommendations/" + recommendationId),
+				403, "VISA_EXPIRY_ACCESS_RESTRICTED");
+		assertError(post(studentToken, "/api/recommendations/refresh"),
+				403, "VISA_EXPIRY_ACCESS_RESTRICTED");
+		assertError(post(studentToken, "/api/recommendations"),
+				403, "VISA_EXPIRY_ACCESS_RESTRICTED");
+		assertThat(count("recommendation_batch")).isEqualTo(batchCount);
+	}
+
+	@Test
+	void swaggerDocumentsVisaExpiryRestrictionOnEveryBlockedApi() throws Exception {
+		HttpResponse<String> response = get(null, "/v3/api-docs");
+		assertThat(response.statusCode()).isEqualTo(200);
+		JsonNode paths = mapper.readTree(response.body()).path("paths");
+		Map<String, String> operations = Map.of(
+				"/api/recommendations", "get",
+				"/api/recommendations/{id}", "get",
+				"/api/recommendations/refresh", "post",
+				"/api/applications", "post",
+				"/api/applications/{applicationId}/offers", "post",
+				"/api/offers/{offerId}/accept", "patch");
+		for (var operation : operations.entrySet()) {
+			JsonNode forbidden = paths.path(operation.getKey()).path(operation.getValue())
+					.path("responses").path("403");
+			assertThat(forbidden.path("description").asString())
+					.as(operation.getKey()).contains("VISA_EXPIRY_ACCESS_RESTRICTED");
+			assertThat(forbidden.path("content").path("application/json").path("examples")
+					.path("VISA_EXPIRY_ACCESS_RESTRICTED").path("value").path("code").asString())
+					.as(operation.getKey()).isEqualTo("VISA_EXPIRY_ACCESS_RESTRICTED");
+		}
+		JsonNode initialForbidden = paths.path("/api/recommendations").path("post")
+				.path("responses").path("403");
+		assertThat(initialForbidden.path("description").asString())
+				.contains("VISA_EXPIRY_ACCESS_RESTRICTED");
+		assertThat(initialForbidden.path("content").path("application/json").path("examples")
+				.path("VISA_EXPIRY_ACCESS_RESTRICTED").path("value").path("code").asString())
+				.isEqualTo("VISA_EXPIRY_ACCESS_RESTRICTED");
+	}
+
+	private void completeRegistrationAndBadge(long student, LocalDate expiry) {
+		jdbc.update("update student_profile set visa_code = 'D-2-2', stay_expiration_date = ?, "
+				+ "hirelink_badge_issued_at = now(), onboarding_completed_at = now() where id = ?", expiry, student);
+		jdbc.update("insert into student_registration_verification(user_id,nationality,visa_code,stay_expires_on,"
+				+ "card_verified_at,registered_at) values (?,'VN','D-2',?,now(),now())", student, expiry);
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,university_name,"
+				+ "grade_level,registered_at) values (?,'ENROLLMENT','enrollment/original','학교',2,now())", student);
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,average_gpa,"
+				+ "academic_year,semester,registered_at) values (?,'TRANSCRIPT','transcript/original',4.0,2026,'FIRST',now())", student);
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,topik_level,registered_at) "
+				+ "values (?,'TOPIK','topik/original',4,now())", student);
 	}
 
 	private long createStudent(boolean completePreferences) {

@@ -134,6 +134,39 @@ class ApplicationCreateIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
+	void lastGraceDayAllowsNewApplicationThenRestrictionBlocksOnlyNewApplicationAndKeepsWithdrawal()
+			throws Exception {
+		LocalDate today = LocalDate.now(KOREA_ZONE);
+		long employer = createUser("EMPLOYER", "사업주");
+		long firstPosting = createPosting(employer, "RECRUITING", today.plusDays(3), today.plusDays(1));
+		long secondPosting = createPosting(employer, "RECRUITING", today.plusDays(3), today.plusDays(1));
+		long student = createStudent("지원자");
+		long firstRecommendation = createRecommendation(student, firstPosting, false);
+		long secondRecommendation = createRecommendation(student, secondPosting, false);
+		completeRegistration(student, today.minusDays(30));
+		String studentToken = token(student, "STUDENT");
+
+		HttpResponse<String> allowed = create(studentToken, firstRecommendation, today.plusDays(4));
+		assertThat(allowed.statusCode()).as(allowed.body()).isEqualTo(201);
+		long applicationId = mapper.readTree(allowed.body()).path("applicationId").asLong();
+
+		jdbc.update("update student_registration_verification set stay_expires_on = ? where user_id = ?",
+				today.minusDays(31), student);
+		assertError(create(studentToken, secondRecommendation, today.plusDays(4)),
+				403, "VISA_EXPIRY_ACCESS_RESTRICTED");
+		assertThat(applicationCount()).isOne();
+
+		HttpRequest withdraw = HttpRequest.newBuilder(
+				URI.create("http://localhost:" + port + "/api/applications/" + applicationId + "/withdraw"))
+				.timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + studentToken)
+				.method("PATCH", HttpRequest.BodyPublishers.noBody()).build();
+		HttpResponse<String> withdrawn = client.send(withdraw, HttpResponse.BodyHandlers.ofString());
+		assertThat(withdrawn.statusCode()).as(withdrawn.body()).isEqualTo(200);
+		assertThat(jdbc.queryForObject("select status from application where id = ?", String.class, applicationId))
+				.isEqualTo("ENDED");
+	}
+
+	@Test
 	void rejectsWrongRoleAndAnotherStudentsRecommendation() throws Exception {
 		long employer = createUser("EMPLOYER", "사업주");
 		long posting = createPosting(employer, "RECRUITING", LocalDate.now(KOREA_ZONE).plusDays(1),
@@ -421,6 +454,13 @@ class ApplicationCreateIntegrationTest extends PostgreSQLIntegrationTest {
 				values (?, 'MON', '10:00', '18:00')
 				""", student);
 		return student;
+	}
+
+	private void completeRegistration(long student, LocalDate expiry) {
+		jdbc.update("update student_profile set stay_expiration_date = ?, visa_code = 'D-2-2', "
+				+ "onboarding_completed_at = now() where id = ?", expiry, student);
+		jdbc.update("insert into student_registration_verification(user_id,nationality,visa_code,stay_expires_on,"
+				+ "card_verified_at,registered_at) values (?,'VN','D-2',?,now(),now())", student, expiry);
 	}
 
 	private long createUser(String role, String name) {
