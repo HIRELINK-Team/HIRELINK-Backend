@@ -21,6 +21,7 @@ import com.hirelink.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -37,7 +38,7 @@ public class EmploymentOfferController {
 	}
 
 	@PostMapping("/api/applications/{applicationId}/offers")
-	@Operation(summary = "채용 제안 생성", description = "사업주가 본인 채용공고의 응답 기한 내 지원자에게 채용 제안을 보냅니다. 탈퇴를 신청한 유학생에게는 새 제안을 생성할 수 없으며, 30일 복구 기한 내 계정을 복구하면 다시 제안할 수 있습니다.")
+	@Operation(summary = "채용 제안 생성", description = "사업주가 본인 채용공고의 응답 기한 내 지원자에게 채용 제안을 보냅니다. 탈퇴를 신청한 유학생은 30일 복구 기한 내 계정을 복구해야 다시 제안할 수 있습니다. 확정 체류 만료일 이후 30일 유예가 끝난 유학생은 등록증을 갱신해야 합니다.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "201", description = "채용 제안 생성 성공",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = EmploymentOfferCreateResponse.class))),
@@ -45,8 +46,9 @@ public class EmploymentOfferController {
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
 			@ApiResponse(responseCode = "401", description = "Access Token이 없거나 유효하지 않음",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
-			@ApiResponse(responseCode = "403", description = "사업주 계정이 아니거나 본인 공고의 지원이 아니거나 탈퇴한 계정",
-					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = "사업주 계정이 아니거나 본인 공고의 지원이 아니거나 탈퇴한 계정 또는 대상 유학생의 VISA_EXPIRY_ACCESS_RESTRICTED",
+					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class),
+							examples = @ExampleObject(name = "VISA_EXPIRY_ACCESS_RESTRICTED", value = "{\"code\":\"VISA_EXPIRY_ACCESS_RESTRICTED\",\"message\":\"체류기간 갱신이 필요합니다. 유효한 등록증 정보를 갱신한 후 다시 이용해주세요.\"}"))),
 			@ApiResponse(responseCode = "404", description = "지원을 찾을 수 없음",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
 			@ApiResponse(responseCode = "409", description = "응답 기한이 지났거나 제안 가능한 지원 상태가 아니거나 제안이 이미 존재하거나 지원 유학생이 탈퇴를 신청함. 탈퇴 신청 시 WITHDRAWN_STUDENT_OFFER_NOT_ALLOWED 반환",
@@ -61,7 +63,7 @@ public class EmploymentOfferController {
 	}
 
 	@PatchMapping("/api/offers/{offerId}/accept")
-	@Operation(summary = "채용 제안 수락", description = "유학생이 본인의 응답 기한 내 채용 제안을 수락하고 채용 완료 정보를 생성합니다.")
+	@Operation(summary = "채용 제안 수락", description = "유학생이 본인의 응답 기한 내 채용 제안을 수락하고 채용 완료 정보를 생성합니다. 확정 체류 만료일 이후 30일 유예가 끝나면 등록증 갱신 전까지 수락이 제한됩니다.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "채용 제안 수락 및 채용 완료 생성 성공",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = EmploymentOfferAcceptResponse.class))),
@@ -69,8 +71,9 @@ public class EmploymentOfferController {
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
 			@ApiResponse(responseCode = "401", description = "Access Token이 없거나 유효하지 않음",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
-			@ApiResponse(responseCode = "403", description = "유학생 계정이 아니거나 본인의 제안이 아니거나 탈퇴한 계정",
-					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = "유학생 계정이 아니거나 본인의 제안이 아니거나 탈퇴한 계정 또는 VISA_EXPIRY_ACCESS_RESTRICTED",
+					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class),
+							examples = @ExampleObject(name = "VISA_EXPIRY_ACCESS_RESTRICTED", value = "{\"code\":\"VISA_EXPIRY_ACCESS_RESTRICTED\",\"message\":\"체류기간 갱신이 필요합니다. 유효한 등록증 정보를 갱신한 후 다시 이용해주세요.\"}"))),
 			@ApiResponse(responseCode = "404", description = "채용 제안 또는 연결된 지원을 찾을 수 없음",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
 			@ApiResponse(responseCode = "409", description = "응답 기한이 지났거나 수락 가능한 제안·지원 상태가 아니거나 이미 채용 완료됨",

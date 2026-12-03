@@ -31,6 +31,7 @@ import com.hirelink.global.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -47,7 +48,7 @@ public class ApplicationController {
 	}
 
 	@PostMapping(value = "/api/applications", consumes = MediaType.APPLICATION_JSON_VALUE)
-	@Operation(summary = "지원 생성", description = "유학생이 본인의 유효한 추천을 선택해 채용공고에 지원합니다.")
+	@Operation(summary = "지원 생성", description = "유학생이 본인의 유효한 추천을 선택해 채용공고에 지원합니다. 확정 체류 만료일 이후 30일 유예가 끝나면 등록증 갱신 전까지 신규 지원이 제한됩니다.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "201", description = "지원 생성 성공",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApplicationCreateResponse.class))),
@@ -55,8 +56,9 @@ public class ApplicationController {
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
 			@ApiResponse(responseCode = "401", description = "Access Token이 없거나 유효하지 않음",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
-			@ApiResponse(responseCode = "403", description = "유학생 계정이 아니거나 본인의 추천이 아니거나 탈퇴한 계정",
-					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = "유학생 계정이 아니거나 본인의 추천이 아니거나 탈퇴한 계정 또는 VISA_EXPIRY_ACCESS_RESTRICTED",
+					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class),
+							examples = @ExampleObject(name = "VISA_EXPIRY_ACCESS_RESTRICTED", value = "{\"code\":\"VISA_EXPIRY_ACCESS_RESTRICTED\",\"message\":\"체류기간 갱신이 필요합니다. 유효한 등록증 정보를 갱신한 후 다시 이용해주세요.\"}"))),
 			@ApiResponse(responseCode = "404", description = "추천 또는 채용공고를 찾을 수 없음",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
 			@ApiResponse(responseCode = "409", description = "추천·공고 상태가 유효하지 않거나 중복 지원 또는 진행 가능 인원 초과",

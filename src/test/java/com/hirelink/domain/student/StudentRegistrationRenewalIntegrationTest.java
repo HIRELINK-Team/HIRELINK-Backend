@@ -29,6 +29,8 @@ import com.hirelink.domain.student.client.StudentDocumentStorageClient;
 import com.hirelink.domain.student.dto.AcademicExtraction;
 import com.hirelink.domain.student.dto.EnrollmentExtraction;
 import com.hirelink.global.exception.SocialAuthException;
+import com.hirelink.domain.student.service.StudentVisaAccessPolicy;
+import com.hirelink.global.exception.VisaExpiryAccessRestrictedException;
 import com.hirelink.support.PostgreSQLIntegrationTest;
 import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.*;
@@ -48,6 +50,7 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
     @Autowired ObjectMapper mapper;
     @Autowired JwtEncoder encoder;
     @Autowired RegistrationRenewalCleanupService cleaner;
+    @Autowired StudentVisaAccessPolicy visaAccessPolicy;
     @MockitoBean RegistrationOcrClient ocr;
     @MockitoBean ApickRegistrationClient apick;
     @MockitoBean AcademicOcrClient academic;
@@ -140,6 +143,27 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         assertThat(jdbc.queryForList("select * from student_enrollment_document where user_id=?",user)).isEqualTo(originals);
         error(confirm(id),409,"REGISTRATION_RENEWAL_NOT_FOUND");
         verify(apick,times(1)).verify(NUMBER,LocalDate.of(2020,1,1),SERIAL); verifyNoInteractions(storage);
+    }
+
+    @Test void onlyFinalSuccessfulRenewalImmediatelyRestoresHiringAccess() throws Exception {
+        jdbc.update("update student_registration_verification set stay_expires_on=? where user_id=?",today.minusDays(31),user);
+        jdbc.update("update student_profile set stay_expiration_date=? where id=?",today.minusDays(31),user);
+        assertThatThrownBy(()->visaAccessPolicy.requireHiringAccess(user))
+            .isInstanceOf(VisaExpiryAccessRestrictedException.class);
+
+        UUID failed=front();
+        doThrow(new SocialAuthException(HttpStatus.BAD_GATEWAY,"REGISTRATION_VERIFICATION_FAILED","실패"))
+            .when(apick).verify(anyString(),any(),any());
+        error(back(failed),502,"REGISTRATION_VERIFICATION_FAILED");
+        assertThatThrownBy(()->visaAccessPolicy.requireHiringAccess(user))
+            .isInstanceOf(VisaExpiryAccessRestrictedException.class);
+
+        reset(apick);
+        UUID id=front(); back(id);
+        assertThatThrownBy(()->visaAccessPolicy.requireHiringAccess(user))
+            .isInstanceOf(VisaExpiryAccessRestrictedException.class);
+        assertThat(confirm(id).statusCode()).isEqualTo(200);
+        assertThatCode(()->visaAccessPolicy.requireHiringAccess(user)).doesNotThrowAnyException();
     }
 
     @Test void expiredCardUsesMatchingPdfWithoutSecondAuthenticityCallAndWaitsForConfirm() throws Exception {
