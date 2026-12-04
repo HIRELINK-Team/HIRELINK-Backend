@@ -40,11 +40,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				.body(new ErrorResponse("VISA_EXPIRY_ACCESS_RESTRICTED", exception.getMessage()));
 	}
 
-	@ExceptionHandler(D10HiringAccessRestrictedException.class)
-	public ResponseEntity<ErrorResponse> handleD10HiringAccessRestricted(
-			D10HiringAccessRestrictedException exception) {
+	@ExceptionHandler(NonD2HiringAccessRestrictedException.class)
+	public ResponseEntity<ErrorResponse> handleNonD2HiringAccessRestricted(
+			NonD2HiringAccessRestrictedException exception) {
 		return ResponseEntity.status(HttpStatus.FORBIDDEN)
-				.body(new ErrorResponse("D10_HIRING_ACCESS_RESTRICTED", exception.getMessage()));
+				.body(new ErrorResponse("NON_D2_HIRING_ACCESS_RESTRICTED", exception.getMessage()));
 	}
 
 	@ExceptionHandler(SocialAuthException.class)

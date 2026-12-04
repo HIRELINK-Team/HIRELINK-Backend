@@ -30,7 +30,7 @@ import com.hirelink.domain.student.dto.AcademicExtraction;
 import com.hirelink.domain.student.dto.EnrollmentExtraction;
 import com.hirelink.global.exception.SocialAuthException;
 import com.hirelink.domain.student.service.StudentVisaAccessPolicy;
-import com.hirelink.global.exception.D10HiringAccessRestrictedException;
+import com.hirelink.global.exception.NonD2HiringAccessRestrictedException;
 import com.hirelink.global.exception.VisaExpiryAccessRestrictedException;
 import com.hirelink.support.PostgreSQLIntegrationTest;
 import tools.jackson.databind.ObjectMapper;
@@ -296,7 +296,7 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         documents(); oldBadge(); var before=snapshot(); var originals=jdbc.queryForList("select * from student_enrollment_document where user_id=?",user);
 		assertThatCode(() -> visaAccessPolicy.requireHiringAccess(user)).doesNotThrowAnyException();
         when(ocr.recognize(any(),anyString(),eq(true))).thenReturn(mapper.createObjectNode()
-            .put("name","UPDATED NAME").put("nationality","KR").put("visaCode","D-10")
+            .put("name","UPDATED NAME").put("nationality","KR").put("visaCode","F-2")
             .put("registrationNumber",NUMBER).put("issueDate","2020-01-01"));
         if (usePdf) { backExpiry(today.minusDays(1)); }
         UUID id=front(); assertThat(back(id).statusCode()).isEqualTo(200);
@@ -310,20 +310,20 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         var result=mapper.readTree(response.body());
         assertThat(result.path("name").asString()).isEqualTo("UPDATED NAME");
         assertThat(result.path("nationalityCode").asString()).isEqualTo("KR");
-        assertThat(result.path("registrationVisaCode").asString()).isEqualTo("D-10");
-        assertThat(result.path("visaCode").asString()).isEqualTo("D-10");
+        assertThat(result.path("registrationVisaCode").asString()).isEqualTo("F-2");
+        assertThat(result.path("visaCode").asString()).isEqualTo("F-2");
         assertThat(result.path("studyProgram").asString()).isEqualTo("BACHELOR");
         assertThat(result.path("serviceSupported").asBoolean()).isFalse();
         assertThat(result.path("supportMessage").asString()).contains("서비스 지원 대상");
         assertThat(issued()).isEqualTo(Instant.parse("2020-01-01T00:00:00Z"));
         assertThat(jdbc.queryForMap("select nationality,visa_code from student_profile where id=?",user))
-            .containsEntry("nationality","KR").containsEntry("visa_code","D-10");
-        assertThat(jdbc.queryForObject("select visa_code from student_registration_verification where user_id=?",String.class,user)).isEqualTo("D-10");
+            .containsEntry("nationality","KR").containsEntry("visa_code","F-2");
+        assertThat(jdbc.queryForObject("select visa_code from student_registration_verification where user_id=?",String.class,user)).isEqualTo("F-2");
         assertThat(jdbc.queryForList("select * from student_enrollment_document where user_id=?",user)).isEqualTo(originals);
-        assertThat(mapper.readTree(send("GET","/api/students/me/profile",user).body()).path("visaCode").asString()).isEqualTo("D-10");
+        assertThat(mapper.readTree(send("GET","/api/students/me/profile",user).body()).path("visaCode").asString()).isEqualTo("F-2");
         assertThat(mapper.readTree(send("GET","/api/students/me/registration",user).body())).isEqualTo(result);
 		assertThatThrownBy(() -> visaAccessPolicy.requireHiringAccess(user))
-			.isInstanceOf(D10HiringAccessRestrictedException.class);
+			.isInstanceOf(NonD2HiringAccessRestrictedException.class);
         verify(apick,times(1)).verify(NUMBER,LocalDate.of(2020,1,1),SERIAL);
     }
 
@@ -332,10 +332,10 @@ class StudentRegistrationRenewalIntegrationTest extends PostgreSQLIntegrationTes
         jdbc.update("update student_registration_verification set visa_code='D-10' where user_id=?",user);
         jdbc.update("update student_profile set visa_code='D-10',study_program_id=(select id from study_program where program_name='석사') where id=?",user);
 		assertThatThrownBy(() -> visaAccessPolicy.requireHiringAccess(user))
-			.isInstanceOf(D10HiringAccessRestrictedException.class);
+			.isInstanceOf(NonD2HiringAccessRestrictedException.class);
         var id=front(); back(id);
 		assertThatThrownBy(() -> visaAccessPolicy.requireHiringAccess(user))
-			.isInstanceOf(D10HiringAccessRestrictedException.class);
+			.isInstanceOf(NonD2HiringAccessRestrictedException.class);
         var response=confirm(id); assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         var result=mapper.readTree(response.body());
         assertThat(result.path("visaCode").asString()).isEqualTo("D-2-3");

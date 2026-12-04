@@ -7,7 +7,7 @@ import java.time.ZoneId;
 import org.springframework.stereotype.Component;
 
 import com.hirelink.domain.student.repository.StudentRegistrationVerificationRepository;
-import com.hirelink.global.exception.D10HiringAccessRestrictedException;
+import com.hirelink.global.exception.NonD2HiringAccessRestrictedException;
 import com.hirelink.global.exception.VisaExpiryAccessRestrictedException;
 
 @Component
@@ -26,8 +26,8 @@ public class StudentVisaAccessPolicy {
 
 	public void requireHiringAccess(Long studentId) {
 		HiringAccessRestriction restriction = hiringAccessRestriction(studentId);
-		if (restriction == HiringAccessRestriction.D10) {
-			throw new D10HiringAccessRestrictedException();
+		if (restriction == HiringAccessRestriction.NON_D2) {
+			throw new NonD2HiringAccessRestrictedException();
 		}
 		if (restriction == HiringAccessRestriction.VISA_EXPIRY) {
 			throw new VisaExpiryAccessRestrictedException();
@@ -43,8 +43,8 @@ public class StudentVisaAccessPolicy {
 		if (registration == null) {
 			return HiringAccessRestriction.NONE;
 		}
-		if ("D-10".equals(registration.getVisaCode())) {
-			return HiringAccessRestriction.D10;
+		if (!"D-2".equals(registration.getVisaCode())) {
+			return HiringAccessRestriction.NON_D2;
 		}
 		LocalDate expiry = registration.getStayExpiresOn();
 		LocalDate today = LocalDate.now(clock.withZone(KOREA_ZONE));
@@ -55,7 +55,7 @@ public class StudentVisaAccessPolicy {
 
 	public enum HiringAccessRestriction {
 		NONE,
-		D10,
+		NON_D2,
 		VISA_EXPIRY
 	}
 }

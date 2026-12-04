@@ -167,7 +167,7 @@ class ApplicationCreateIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
-	void finalD10BlocksOnlyNewApplicationAndKeepsExistingApplicationWithdrawal() throws Exception {
+	void finalNonD2BlocksOnlyNewApplicationAndKeepsExistingApplicationWithdrawal() throws Exception {
 		LocalDate today = LocalDate.now(KOREA_ZONE);
 		long employer = createUser("EMPLOYER", "사업주");
 		long firstPosting = createPosting(employer, "RECRUITING", today.plusDays(3), today.plusDays(1));
@@ -180,9 +180,9 @@ class ApplicationCreateIntegrationTest extends PostgreSQLIntegrationTest {
 		HttpResponse<String> allowed = create(studentToken, firstRecommendation, today.plusDays(4));
 		long applicationId = mapper.readTree(allowed.body()).path("applicationId").asLong();
 
-		jdbc.update("update student_registration_verification set visa_code = 'D-10' where user_id = ?", student);
+		jdbc.update("update student_registration_verification set visa_code = 'D-4' where user_id = ?", student);
 		assertError(create(studentToken, secondRecommendation, today.plusDays(4)),
-				403, "D10_HIRING_ACCESS_RESTRICTED");
+				403, "NON_D2_HIRING_ACCESS_RESTRICTED");
 		assertThat(applicationCount()).isOne();
 		HttpRequest listRequest = HttpRequest.newBuilder(
 				URI.create("http://localhost:" + port + "/api/applications/me"))
