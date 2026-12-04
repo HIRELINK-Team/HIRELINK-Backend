@@ -37,6 +37,7 @@ import com.hirelink.domain.auth.entity.AuthAccount;
 import com.hirelink.domain.auth.entity.AuthProvider;
 import com.hirelink.domain.auth.repository.AuthAccountRepository;
 import com.hirelink.domain.auth.service.SocialAuthService;
+import com.hirelink.domain.auth.service.PhoneVerificationRateLimitPolicy;
 import com.hirelink.domain.auth.service.TokenService;
 import com.hirelink.domain.member.entity.MemberRole;
 import com.hirelink.domain.member.entity.UserAccount;
@@ -57,6 +58,8 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SocialSignupPhoneIntegrationTest extends PostgreSQLIntegrationTest {
@@ -86,6 +89,7 @@ class SocialSignupPhoneIntegrationTest extends PostgreSQLIntegrationTest {
 	@Autowired private TokenService tokenService;
 	@Autowired private PasswordEncoder passwordEncoder;
 	@MockitoBean private SmsSender smsSender;
+	@MockitoBean private PhoneVerificationRateLimitPolicy rateLimitPolicy;
 	@MockitoSpyBean private UserTermAgreementRepository agreements;
 
 	@AfterEach
@@ -93,6 +97,7 @@ class SocialSignupPhoneIntegrationTest extends PostgreSQLIntegrationTest {
 
 	@BeforeEach
 	void prepare() {
+		when(rateLimitPolicy.isEnabled()).thenReturn(true);
 		jdbc.update("update term_type set current_version='v1'");
 		jdbc.execute("truncate table user_account, social_auth_session restart identity cascade");
 		doNothing().when(smsSender).sendAndWait(any(SmsSendRequest.class));
@@ -304,6 +309,26 @@ class SocialSignupPhoneIntegrationTest extends PostgreSQLIntegrationTest {
 			ageAttempts(61);
 		}
 		assertError(requestCode(browser, "01000000009"), 429, "PHONE_VERIFICATION_RATE_LIMIT");
+	}
+
+	@Test
+	void disabledRateLimitAllowsRepeatedSendsAndDoesNotCountThemWhenReenabled() throws Exception {
+		Browser browser = signup(AuthProvider.GOOGLE, "demo-rate-limit", MemberRole.STUDENT, true);
+		when(rateLimitPolicy.isEnabled()).thenReturn(false);
+
+		for (int i = 0; i < 6; i++) {
+			assertThat(requestCode(browser, PHONE).statusCode()).isEqualTo(200);
+		}
+
+		assertThat(count("phone_verification_send_attempt")).isZero();
+		ArgumentCaptor<SmsSendRequest> demoRequests = ArgumentCaptor.forClass(SmsSendRequest.class);
+		verify(smsSender, times(6)).sendAndWait(demoRequests.capture());
+		assertThat(demoRequests.getAllValues()).extracting(SmsSendRequest::idempotencyKey).doesNotHaveDuplicates();
+
+		when(rateLimitPolicy.isEnabled()).thenReturn(true);
+		assertThat(requestCode(browser, PHONE).statusCode()).isEqualTo(200);
+		assertError(requestCode(browser, PHONE), 429, "PHONE_VERIFICATION_RATE_LIMIT");
+		assertThat(count("phone_verification_send_attempt")).isEqualTo(1);
 	}
 
 	@Test

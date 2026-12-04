@@ -41,6 +41,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.ObjectMapper;
 
 import com.hirelink.domain.member.repository.UserAccountRepository;
+import com.hirelink.domain.auth.service.PhoneVerificationRateLimitPolicy;
 import com.hirelink.global.exception.SmsDeliveryException;
 import com.hirelink.global.sms.SmsSendRequest;
 import com.hirelink.global.sms.SmsSender;
@@ -53,6 +54,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PhoneVerificationIntegrationTest extends PostgreSQLIntegrationTest {
@@ -79,12 +81,15 @@ class PhoneVerificationIntegrationTest extends PostgreSQLIntegrationTest {
 	private PasswordEncoder passwordEncoder;
 	@MockitoBean
 	private SmsSender smsSender;
+	@MockitoBean
+	private PhoneVerificationRateLimitPolicy rateLimitPolicy;
 	@MockitoSpyBean
 	private UserAccountRepository userAccountRepository;
 	private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
 	@BeforeEach
 	void setUp() {
+		when(rateLimitPolicy.isEnabled()).thenReturn(true);
 		jdbc.execute("TRUNCATE TABLE student_enrollment_document, student_document_cleanup, employment_popup_notification, employment_match, employment_offer, application, recommendation, recommendation_batch, "
 				+ "employer_profile, student_preferred_job, student_preferred_work_time, student_preferred_location, "
 				+ "student_job_preference, student_priority, job_posting_work_time, job_posting, workplace, student_career, "
@@ -174,6 +179,26 @@ class PhoneVerificationIntegrationTest extends PostgreSQLIntegrationTest {
 			ageRequests(61);
 		}
 		assertError(request(createUser("EMPLOYER"), PHONE), 429, "PHONE_VERIFICATION_RATE_LIMIT");
+	}
+
+	@Test
+	void disabledRateLimitAllowsRepeatedSendsAndDoesNotCountThemWhenReenabled() throws Exception {
+		String token = createUser("STUDENT");
+		when(rateLimitPolicy.isEnabled()).thenReturn(false);
+
+		for (int i = 0; i < 6; i++) {
+			assertThat(request(token, PHONE).statusCode()).isEqualTo(200);
+		}
+
+		assertThat(jdbc.queryForObject("select count(*) from phone_verification_send_attempt", Integer.class)).isZero();
+		ArgumentCaptor<SmsSendRequest> demoRequests = ArgumentCaptor.forClass(SmsSendRequest.class);
+		verify(smsSender, times(6)).sendAndWait(demoRequests.capture());
+		assertThat(demoRequests.getAllValues()).extracting(SmsSendRequest::idempotencyKey).doesNotHaveDuplicates();
+
+		when(rateLimitPolicy.isEnabled()).thenReturn(true);
+		assertThat(request(token, PHONE).statusCode()).isEqualTo(200);
+		assertError(request(token, PHONE), 429, "PHONE_VERIFICATION_RATE_LIMIT");
+		assertThat(jdbc.queryForObject("select count(*) from phone_verification_send_attempt", Integer.class)).isEqualTo(1);
 	}
 
 	@Test
