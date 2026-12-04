@@ -48,7 +48,7 @@ public class ApplicationController {
 	}
 
 	@PostMapping(value = "/api/applications", consumes = MediaType.APPLICATION_JSON_VALUE)
-	@Operation(summary = "지원 생성", description = "유학생이 본인의 유효한 추천을 선택해 채용공고에 지원합니다. 최종 확정 체류자격이 D-10이거나 확정 체류 만료일 이후 30일 유예가 끝나면 신규 지원이 제한됩니다.")
+	@Operation(summary = "지원 생성", description = "유학생이 본인의 유효한 추천을 선택해 채용공고에 지원합니다. 최종 확정 체류자격이 D-2가 아니거나 확정 체류 만료일 이후 30일 유예가 끝나면 신규 지원이 제한됩니다.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "201", description = "지원 생성 성공",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApplicationCreateResponse.class))),
@@ -56,10 +56,10 @@ public class ApplicationController {
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
 			@ApiResponse(responseCode = "401", description = "Access Token이 없거나 유효하지 않음",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
-			@ApiResponse(responseCode = "403", description = "유학생 계정이 아니거나 본인의 추천이 아니거나 탈퇴한 계정 또는 D10_HIRING_ACCESS_RESTRICTED/VISA_EXPIRY_ACCESS_RESTRICTED",
+			@ApiResponse(responseCode = "403", description = "유학생 계정이 아니거나 본인의 추천이 아니거나 탈퇴한 계정 또는 NON_D2_HIRING_ACCESS_RESTRICTED/VISA_EXPIRY_ACCESS_RESTRICTED",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class),
 							examples = {
-								@ExampleObject(name = "D10_HIRING_ACCESS_RESTRICTED", value = "{\"code\":\"D10_HIRING_ACCESS_RESTRICTED\",\"message\":\"D-10 체류자격에서는 추천·지원·채용 제안 기능을 이용할 수 없습니다.\"}"),
+								@ExampleObject(name = "NON_D2_HIRING_ACCESS_RESTRICTED", value = "{\"code\":\"NON_D2_HIRING_ACCESS_RESTRICTED\",\"message\":\"D-2 외 체류자격에서는 추천·지원·채용 제안 기능을 이용할 수 없습니다.\"}"),
 								@ExampleObject(name = "VISA_EXPIRY_ACCESS_RESTRICTED", value = "{\"code\":\"VISA_EXPIRY_ACCESS_RESTRICTED\",\"message\":\"체류기간 갱신이 필요합니다. 유효한 등록증 정보를 갱신한 후 다시 이용해주세요.\"}") })),
 			@ApiResponse(responseCode = "404", description = "추천 또는 채용공고를 찾을 수 없음",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
