@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.UUID;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -41,17 +42,20 @@ public class PhoneVerificationService {
 	private final PasswordEncoder passwordEncoder;
 	private final SmsSender smsSender;
 	private final StudentProfileRepository profiles;
+	private final PhoneVerificationRateLimitPolicy rateLimitPolicy;
 
 	public PhoneVerificationService(UserAccountRepository userAccountRepository,
 			PhoneVerificationRepository verificationRepository,
 			PhoneVerificationSendAttemptRepository sendAttemptRepository,
-			PasswordEncoder passwordEncoder, SmsSender smsSender, StudentProfileRepository profiles) {
+			PasswordEncoder passwordEncoder, SmsSender smsSender, StudentProfileRepository profiles,
+			PhoneVerificationRateLimitPolicy rateLimitPolicy) {
 		this.userAccountRepository = userAccountRepository;
 		this.verificationRepository = verificationRepository;
 		this.sendAttemptRepository = sendAttemptRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.smsSender = smsSender;
 		this.profiles = profiles;
+		this.rateLimitPolicy = rateLimitPolicy;
 	}
 
 	@Transactional(noRollbackFor = SmsDeliveryException.class)
@@ -64,16 +68,23 @@ public class PhoneVerificationService {
 		if (verification != null && verification.isBlocked(now)) {
 			throw new PhoneVerificationRateLimitException();
 		}
-		if (sendAttemptRepository.countByUserIdAndRequestedAtAfter(userId, now.minusSeconds(60)) > 0
-				|| sendAttemptRepository.countByPhoneNumberAndRequestedAtAfter(phoneNumber, now.minusSeconds(60)) > 0
-				|| sendAttemptRepository.countByUserIdAndRequestedAtAfter(userId, now.minusSeconds(3600)) >= 5
-				|| sendAttemptRepository.countByPhoneNumberAndRequestedAtAfter(phoneNumber, now.minusSeconds(3600)) >= 5) {
-			throw new PhoneVerificationRateLimitException();
+		String idempotencyKey;
+		if (rateLimitPolicy.isEnabled()) {
+			if (sendAttemptRepository.countByUserIdAndRequestedAtAfter(userId, now.minusSeconds(60)) > 0
+					|| sendAttemptRepository.countByPhoneNumberAndRequestedAtAfter(phoneNumber, now.minusSeconds(60)) > 0
+					|| sendAttemptRepository.countByUserIdAndRequestedAtAfter(userId, now.minusSeconds(3600)) >= 5
+					|| sendAttemptRepository.countByPhoneNumberAndRequestedAtAfter(phoneNumber, now.minusSeconds(3600)) >= 5) {
+				throw new PhoneVerificationRateLimitException();
+			}
+			sendAttemptRepository.deleteExpiredAttempts(userId, phoneNumber, now.minusSeconds(3600));
+			// 발송 실패도 요청 횟수에 포함한다.
+			PhoneVerificationSendAttempt sendAttempt = sendAttemptRepository.saveAndFlush(
+					new PhoneVerificationSendAttempt(userId, phoneNumber, now));
+			idempotencyKey = "phone-verification:" + sendAttempt.getId();
+		} else {
+			// 시연 중 발송은 제한 카운터에 남기지 않아 제한 재활성화 후에도 횟수에 포함하지 않는다.
+			idempotencyKey = "phone-verification:demo:" + UUID.randomUUID();
 		}
-		sendAttemptRepository.deleteExpiredAttempts(userId, phoneNumber, now.minusSeconds(3600));
-		// 발송 실패도 요청 횟수에 포함한다.
-		PhoneVerificationSendAttempt sendAttempt = sendAttemptRepository.saveAndFlush(
-				new PhoneVerificationSendAttempt(userId, phoneNumber, now));
 		String code;
 		do {
 			code = String.format(Locale.ROOT, "%06d", secureRandom.nextInt(1_000_000));
@@ -88,7 +99,7 @@ public class PhoneVerificationService {
 		verificationRepository.saveAndFlush(verification);
 		try {
 			smsSender.sendAndWait(new SmsSendRequest(phoneNumber, "[HIRELINK] 인증번호 [" + code + "]",
-					"phone-verification:" + sendAttempt.getId()));
+					idempotencyKey));
 		} catch (SmsDeliveryException exception) {
 			verificationRepository.delete(verification);
 			verificationRepository.flush();

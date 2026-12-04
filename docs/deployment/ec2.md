@@ -68,6 +68,7 @@ JWT_SECRET=BASE64_인증키
 SOLAPI_API_KEY=문자_API_KEY
 SOLAPI_API_SECRET=문자_API_SECRET
 SOLAPI_SENDER_NUMBER=등록된_발신번호
+SMS_VERIFICATION_RATE_LIMIT_ENABLED=true
 NTS_SERVICE_KEY=공공데이터포털_디코딩_인증키
 ```
 
@@ -79,6 +80,11 @@ JWT 인증키는 최소 32바이트의 난수를 Base64로 인코딩한다.
 최초 생성 시 서버에서 난수를 만들고 파일에 직접 기록하며, 기존 키를 배포할 때마다 바꾸지 않는다.
 문자·국세청 설정이 없으면 관련 요청은 실패하므로 실제 기능 확인 전에 설정한다.
 SOLAPI 허용 IP에는 EC2의 탄력적 IP를 등록한다.
+
+최종 발표에서 인증 문자를 반복 발송해야 할 때만 `SMS_VERIFICATION_RATE_LIMIT_ENABLED=false`로 바꾸고
+백엔드를 재시작한다. 이 상태에서는 기존 회원·소셜 가입 인증의 60초 간격과 최근 60분 5회 제한만
+해제되며, 해당 발송은 제한 카운터에 기록되지 않는다. 발표 후 값을 `true`로 되돌리고 다시 시작하면
+제한이 즉시 복원된다. 환경변수가 없을 때도 기본값은 `true`다.
 
 프로필 사진이 없는 회원은 Storage 설정 없이 조회할 수 있다.
 사진을 사용하는 환경에는 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`도 설정한다.
