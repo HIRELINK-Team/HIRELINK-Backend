@@ -86,6 +86,8 @@ registration-verification:
   apick-key: ${APICK_API_KEY:}
 
 sms:
+  verification-rate-limit:
+    enabled: ${SMS_VERIFICATION_RATE_LIMIT_ENABLED:true}
   solapi:
     api-key: ${SOLAPI_API_KEY:}
     api-secret: ${SOLAPI_API_SECRET:}

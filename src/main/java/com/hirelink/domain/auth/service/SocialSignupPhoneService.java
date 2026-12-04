@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
@@ -51,13 +52,15 @@ public class SocialSignupPhoneService {
 	private final SmsSender smsSender;
 	private final TokenService tokenService;
 	private final SocialSignupRegistrationTransferService registrationTransfer;
+	private final PhoneVerificationRateLimitPolicy rateLimitPolicy;
 	private final SecureRandom random = new SecureRandom();
 
 	public SocialSignupPhoneService(SocialAuthService socialAuthService, SocialAuthSessionRepository sessions,
 			PhoneVerificationRepository verifications, PhoneVerificationSendAttemptRepository attempts,
 			UserAccountRepository users, AuthAccountRepository accounts, SocialSignupTermsService terms,
 			UserTermAgreementRepository agreements, PasswordEncoder passwordEncoder, SmsSender smsSender,
-			TokenService tokenService, SocialSignupRegistrationTransferService registrationTransfer) {
+			TokenService tokenService, SocialSignupRegistrationTransferService registrationTransfer,
+			PhoneVerificationRateLimitPolicy rateLimitPolicy) {
 		this.socialAuthService = socialAuthService;
 		this.sessions = sessions;
 		this.verifications = verifications;
@@ -70,6 +73,7 @@ public class SocialSignupPhoneService {
 		this.smsSender = smsSender;
 		this.tokenService = tokenService;
 		this.registrationTransfer = registrationTransfer;
+		this.rateLimitPolicy = rateLimitPolicy;
 	}
 
 	@Transactional(noRollbackFor = SmsDeliveryException.class)
@@ -86,15 +90,22 @@ public class SocialSignupPhoneService {
 		if (verification != null && verification.isBlocked(now)) {
 			throw new PhoneVerificationRateLimitException();
 		}
-		if (attempts.countBySignupIdentityAndRequestedAtAfter(identity, now.minusSeconds(60)) > 0
-				|| attempts.countByPhoneNumberAndRequestedAtAfter(phoneNumber, now.minusSeconds(60)) > 0
-				|| attempts.countBySignupIdentityAndRequestedAtAfter(identity, now.minusSeconds(3600)) >= 5
-				|| attempts.countByPhoneNumberAndRequestedAtAfter(phoneNumber, now.minusSeconds(3600)) >= 5) {
-			throw new PhoneVerificationRateLimitException();
+		String idempotencyKey;
+		if (rateLimitPolicy.isEnabled()) {
+			if (attempts.countBySignupIdentityAndRequestedAtAfter(identity, now.minusSeconds(60)) > 0
+					|| attempts.countByPhoneNumberAndRequestedAtAfter(phoneNumber, now.minusSeconds(60)) > 0
+					|| attempts.countBySignupIdentityAndRequestedAtAfter(identity, now.minusSeconds(3600)) >= 5
+					|| attempts.countByPhoneNumberAndRequestedAtAfter(phoneNumber, now.minusSeconds(3600)) >= 5) {
+				throw new PhoneVerificationRateLimitException();
+			}
+			attempts.deleteExpiredSignupAttempts(identity, phoneNumber, now.minusSeconds(3600));
+			PhoneVerificationSendAttempt sendAttempt = attempts.saveAndFlush(
+					PhoneVerificationSendAttempt.forSignup(identity, phoneNumber, now));
+			idempotencyKey = "social-phone-verification:" + sendAttempt.getId();
+		} else {
+			// 시연 중 발송은 제한 카운터에 남기지 않아 제한 재활성화 후에도 횟수에 포함하지 않는다.
+			idempotencyKey = "social-phone-verification:demo:" + UUID.randomUUID();
 		}
-		attempts.deleteExpiredSignupAttempts(identity, phoneNumber, now.minusSeconds(3600));
-		PhoneVerificationSendAttempt sendAttempt = attempts.saveAndFlush(
-				PhoneVerificationSendAttempt.forSignup(identity, phoneNumber, now));
 		String code;
 		do {
 			code = String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
@@ -112,7 +123,7 @@ public class SocialSignupPhoneService {
 		verifications.saveAndFlush(verification);
 		try {
 			smsSender.sendAndWait(new SmsSendRequest(phoneNumber, "[HIRELINK] 인증번호 [" + code + "]",
-					"social-phone-verification:" + sendAttempt.getId()));
+					idempotencyKey));
 		} catch (SmsDeliveryException exception) {
 			verifications.delete(verification);
 			verifications.flush();
