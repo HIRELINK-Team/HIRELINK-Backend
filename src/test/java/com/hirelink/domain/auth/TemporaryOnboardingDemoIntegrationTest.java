@@ -9,6 +9,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -166,6 +167,10 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         var normal=send("GET","/api/auth/social/authorize/google?role=STUDENT",null,null,true);
         assertThat(normal.headers().firstValue("Location").orElseThrow()).contains("prompt=select_account").doesNotContain("access_type=offline", "consent");
         var doc=JSON.readTree(send("GET","/v3/api-docs",null,null,true).body());
+        for (String side : List.of("front","back")) {
+            assertThat(doc.path("paths").path("/api/auth/social/registration/"+side).path("post")
+                    .path("description").asString()).contains("hirelink04@gmail.com", "시연");
+        }
         assertThat(doc.path("paths").path(DEMO).path("post").path("responses").path("200")
                 .path("content").path("application/json").path("schema").path("$ref").asString())
                 .isEqualTo("#/components/schemas/TemporaryRegistrationDemoResponse");
@@ -285,9 +290,133 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(count("temporary_onboarding_demo")).isEqualTo(1);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings={"image/png", "image/jpeg", "image/webp"})
+    void normalUploadsReturnDemoAfterFileSelectionWithoutCallingProviders(String mime) throws Exception {
+        demoSession(null); agree(); // Ordinary login: no dedicated demo endpoint or reset token.
+        byte[] image=switch(mime) {
+            case "image/jpeg" -> new byte[]{(byte)255,(byte)216,(byte)255,0};
+            case "image/webp" -> "RIFF0000WEBPfixture".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            default -> new byte[]{(byte)137,80,78,71,13,10,26,10,0};
+        };
+        assertError(upload("back",image,mime,true),409,"REGISTRATION_FRONT_REQUIRED");
+        var front=upload("front",image,mime,true);
+        assertThat(front.statusCode()).as(front.body()).isEqualTo(200);
+        assertThat(front.headers().firstValue("Cache-Control")).contains("no-store");
+        var data=JSON.readTree(front.body());
+        assertThat(data.path("name").asString()).isEqualTo("NGUYEN MINH AN");
+        assertThat(data.path("nationalityCode").asString()).isEqualTo("VN");
+        assertThat(data.path("visaCode").asString()).isEqualTo("D-2");
+        assertThat(data.path("registrationNumber").asString()).isEqualTo("000101-5000000");
+        assertThat(data.path("issueDate").asString()).isEqualTo("2024-01-01");
+        assertThat(jdbc.queryForObject("select card_verified_at from social_signup_registration",Object.class)).isNull();
+        var back=upload("back",image,mime,true);
+        assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
+        var result=JSON.readTree(back.body());
+        assertThat(result.path("serialNumber").asString()).isEqualTo("00000000001");
+        assertThat(result.path("stayExpiresOn").asString()).isEqualTo("2027-12-31");
+        assertThat(result.path("cardVerified").asBoolean()).isTrue();
+        assertThat(result.path("requiresStayDocument").asBoolean()).isFalse();
+        assertThat(result.path("stayDocumentVerified").asBoolean()).isFalse();
+        assertThat(result.path("signupExpiresAt").asString()).isEqualTo(data.path("signupExpiresAt").asString());
+        String payload=jdbc.queryForObject("select front_payload from social_signup_registration",String.class);
+        String hash=jdbc.queryForObject("select token_hash from social_auth_session",String.class);
+        assertThat(JSON.readTree(cipher.decrypt(payload,hash)).propertyNames())
+                .containsExactlyInAnyOrder("name","nationalityCode","visaCode");
+        assertThat(count("user_account")).isZero();
+        assertThat(count("temporary_onboarding_demo")).isZero();
+        assertError(upload("back",image,mime,true),409,"REGISTRATION_FRONT_REQUIRED");
+        assertThat(upload("front",image,mime,true).statusCode()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("select card_verified_at from social_signup_registration",Object.class)).isNull();
+        verifyNoInteractions(ocr,apick,sms);
+    }
+
+    @Test void demoUploadsKeepConsentCsrfFileAndSessionChecks() throws Exception {
+        byte[] png={(byte)137,80,78,71,13,10,26,10,0};
+        assertError(upload("front",png,"image/png",true),401,"INVALID_SOCIAL_SESSION");
+        demoSession(null);
+        assertError(upload("front",png,"image/png",false),403,"INVALID_CSRF_TOKEN");
+        assertError(upload("front",png,"image/png",true),400,"REQUIRED_TERMS_NOT_AGREED");
+        agree();
+        assertError(upload("front",new byte[0],"image/png",true),400,"INVALID_INPUT");
+        assertError(upload("front",png,"image/jpeg",true),415,"UNSUPPORTED_FILE_TYPE");
+        byte[] large=Arrays.copyOf(png,5*1024*1024+1);
+        assertError(upload("front",large,"image/png",true),413,"FILE_TOO_LARGE");
+        assertThat(count("social_signup_registration")).isZero();
+        assertThat(upload("front",png,"image/png",true).statusCode()).isEqualTo(200);
+        assertError(upload("back",png,"image/jpeg",true),415,"UNSUPPORTED_FILE_TYPE");
+        assertError(upload("back",large,"image/png",true),413,"FILE_TOO_LARGE");
+        assertThat(jdbc.queryForObject("select card_verified_at from social_signup_registration",Object.class)).isNull();
+        jdbc.update("update social_auth_session set expires_at=current_timestamp-interval '1 minute'");
+        assertError(upload("back",png,"image/png",true),401,"INVALID_SOCIAL_SESSION");
+        assertThat(count("user_account")).isZero();
+        verifyNoInteractions(ocr,apick,sms);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GOOGLE,other@example.com", "KAKAO,hirelink04@gmail.com"})
+    void nonDemoUploadsStillUseOcrAndApick(String provider,String email) throws Exception {
+        session(AuthProvider.valueOf(provider),MemberRole.STUDENT,email,null); agree();
+        when(ocr.recognize(any(byte[].class),eq("image/png"),eq(true)))
+                .thenReturn(JSON.readTree("""
+                        {"name":"OTHER STUDENT","nationality":"VN","visaCode":"D-2",
+                        "registrationNumber":"0101015000000","issueDate":"2024-02-01"}
+                        """));
+        when(ocr.recognize(any(byte[].class),eq("image/png"),eq(false)))
+                .thenReturn(JSON.readTree("""
+                        {"serialNumber":"12345678901","stayExpiresOn":"2028-01-01"}
+                        """));
+        byte[] png={(byte)137,80,78,71,13,10,26,10,0};
+        var front=upload("front",png,"image/png",true);
+        assertThat(front.statusCode()).as(front.body()).isEqualTo(200);
+        assertThat(JSON.readTree(front.body()).path("name").asString()).isEqualTo("OTHER STUDENT");
+        var back=upload("back",png,"image/png",true);
+        assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
+        assertThat(JSON.readTree(back.body()).path("stayExpiresOn").asString()).isEqualTo("2028-01-01");
+        verify(ocr).recognize(any(byte[].class),eq("image/png"),eq(true));
+        verify(ocr).recognize(any(byte[].class),eq("image/png"),eq(false));
+        verify(apick).verify("0101015000000",LocalDate.of(2024,2,1),"12345678901");
+    }
+
+    @Test void employerCannotUseStudentDemoUploads() throws Exception {
+        session(AuthProvider.GOOGLE,MemberRole.EMPLOYER,TemporaryOnboardingDemoRegistry.EMAIL,null);
+        assertError(upload("front",new byte[]{(byte)137,80,78,71,13,10,26,10,0},"image/png",true),403,"FORBIDDEN");
+        verifyNoInteractions(ocr,apick,sms);
+    }
+
+    @Test void demoUploadCanCompletePhoneSignupAndLegacyDemoCanBeRetaken() throws Exception {
+        demoSession(null); agree();
+        assertThat(send("POST",DEMO,null,null,true).statusCode()).isEqualTo(200);
+        byte[] png={(byte)137,80,78,71,13,10,26,10,0};
+        assertThat(upload("front",png,"image/png",true).statusCode()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("select card_verified_at from social_signup_registration",Object.class)).isNull();
+        assertError(send("POST","/api/auth/social/phone-verifications",
+                "{\"phoneNumber\":\"01000000000\"}",null,true),409,"REGISTRATION_VERIFICATION_REQUIRED");
+        verifyNoInteractions(sms);
+        assertThat(upload("back",png,"image/png",true).statusCode()).isEqualTo(200);
+        completePhoneSignup();
+        assertThat(count("user_account")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select stay_expires_on from student_registration_verification",LocalDate.class))
+                .isEqualTo(LocalDate.of(2027,12,31));
+        verifyNoInteractions(ocr,apick);
+    }
+
+    private HttpResponse<String> upload(String side,byte[] image,String mime,boolean withCsrf) throws Exception {
+        String prefix="--boundary\r\nContent-Disposition: form-data; name=\"registrationFile\"; filename=\"sample\"\r\nContent-Type: "+mime+"\r\n\r\n";
+        var body=HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(prefix),
+                HttpRequest.BodyPublishers.ofByteArray(image),HttpRequest.BodyPublishers.ofString("\r\n--boundary--\r\n"));
+        var request=HttpRequest.newBuilder(uri("/api/auth/social/registration/"+side))
+                .header("Content-Type","multipart/form-data; boundary=boundary").POST(body);
+        if(withCsrf) request.header("X-XSRF-TOKEN",csrf);
+        return browser.send(request.build(),HttpResponse.BodyHandlers.ofString());
+    }
+
     private String createDemoAccount() throws Exception {
         demoSession("refresh-demo"); agree();
         assertThat(send("POST",DEMO,null,null,true).statusCode()).isEqualTo(200);
+        return completePhoneSignup();
+    }
+    private String completePhoneSignup() throws Exception {
         String phone="{\"phoneNumber\":\"01000000000\"}";
         var request=send("POST","/api/auth/social/phone-verifications",phone,null,true);
         assertThat(request.statusCode()).as(request.body()).isEqualTo(200);

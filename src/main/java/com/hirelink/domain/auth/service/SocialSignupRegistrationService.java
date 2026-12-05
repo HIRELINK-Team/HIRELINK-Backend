@@ -78,7 +78,10 @@ public class SocialSignupRegistrationService {
 					.orElseGet(() -> new SocialSignupRegistration(session.getTokenHash()));
 			registration.resetFront();
 			registration = registrations.saveAndFlush(registration);
-			JsonNode result = ocr.recognize(bytes, file.getContentType(), true);
+			// Eligibility comes only from the verified signup session, never upload fields.
+			JsonNode result = TemporaryOnboardingDemoRegistry.eligible(session)
+					? TemporaryRegistrationDemoData.front(mapper)
+					: ocr.recognize(bytes, file.getContentType(), true);
 			String name = text(result, "name");
 			String country = countryCode(text(result, "nationality"));
 			String visa = text(result, "visaCode");
@@ -110,7 +113,9 @@ public class SocialSignupRegistrationService {
 		try {
 			registration.resetBack();
 			registrations.flush();
-			JsonNode result = ocr.recognize(bytes, file.getContentType(), false);
+			boolean demo = TemporaryOnboardingDemoRegistry.eligible(session);
+			JsonNode result = demo ? TemporaryRegistrationDemoData.back(mapper)
+					: ocr.recognize(bytes, file.getContentType(), false);
 			LocalDate expiry = date(result, "stayExpiresOn");
 			LocalDate issued = date(front, "issueDate");
 			JsonNode serial = result.path("serialNumber");
@@ -120,7 +125,9 @@ public class SocialSignupRegistrationService {
 				throw RegistrationOcrClient.unreadable();
 			}
 			requireUnexpired(session, registration);
-			apick.verify(text(front, "registrationNumber"), issued, serialNumber);
+			if (!demo) {
+				apick.verify(text(front, "registrationNumber"), issued, serialNumber);
+			}
 			requireUnexpired(session, registration);
 			boolean requiresPdf = expiry.isBefore(LocalDate.now(KOREA));
 			((ObjectNode) front).remove("issueDate");

@@ -4,6 +4,25 @@
 
 ## 프론트 연결
 
+### 파일 업로드를 포함하는 현재 시연 흐름
+
+일반 Google 유학생 로그인 → 약관 저장 → 앞면 파일 선택 → 앞면 정보 확인 → 뒷면 파일 선택 → 뒷면 정보 확인 → 전화번호 인증 순서로 진행한다.
+
+- 앞면은 `POST /api/auth/social/registration/front`, 뒷면은 `POST /api/auth/social/registration/back`을 사용한다. `multipart/form-data`의 `registrationFile` 한 개와 기존 가입 쿠키·CSRF 쿠키·`X-XSRF-TOKEN`을 보낸다.
+- 서버가 검증한 Google·STUDENT·`hirelink04@gmail.com` 가입 세션만 이미지 내용과 무관하게 기존 더미 값을 받는다. OCR/APICK은 호출하지 않는다. 클라이언트가 이메일이나 시연 플래그를 보내지 않는다.
+- JPG·PNG·WEBP, 최대 5MB, MIME/파일 시그니처 검사와 필수 약관·가입 세션 검사도 유지한다. PDF나 임의 텍스트 파일은 받지 않는다.
+- 앞면 성공만으로 인증 완료되지 않는다. 뒷면 성공 후 전화번호 인증으로 진행한다. 앞면 재업로드 시 이전 뒷면 인증도 초기화된다. 30분 가입 세션은 연장하지 않는다.
+- 프론트는 약관 직후 파일 없는 시연 POST를 호출하거나 촬영 화면을 건너뛰지 않아야 한다. 파일 업로드 핸들러가 기존 `demoResponse` 때문에 즉시 반환하는 분기도 제거해야 한다.
+- 앞면 응답: `name=NGUYEN MINH AN`, `nationalityCode=VN`, `visaCode=D-2`, `registrationNumber=000101-5000000`, `issueDate=2024-01-01`.
+- 뒷면 응답: `serialNumber=00000000001`, `stayExpiresOn=2027-12-31`, `cardVerified=true`, `stayDocumentVerified=false`, `requiresStayDocument=false`.
+- 두 응답의 `signupExpiresAt`은 가입 세션 만료 시각이다. **일반 업로드 응답에는 허가일·신고일이 없다.** 해당 항목을 임의 날짜로 채우지 않는다. 기존 앞면·뒷면 DTO 계약은 유지한다.
+- 원본 파일은 저장하지 않는다. 더미 등록번호·발급일은 앞면에서 뒷면 처리까지 암호화 임시 저장하며, 유효한 뒷면 처리 후 제거한다. 실제 진위 조회나 정식 회원 정보에는 사용하지 않는다.
+- 다른 계정의 OCR/APICK과 재학·성적·TOPIK 서류 흐름은 변경하지 않는다. Google 연결 해제를 포함하는 초기화 권한 준비는 아래 안내대로 별도로 진행한다.
+
+### 기존 파일 없는 시연 흐름 (호환성 유지)
+
+아래 API는 기존 클라이언트를 위해 유지한다. **파일 선택을 보여주는 현재 흐름에서는 아래 시연 POST를 호출하지 않는다.**
+
 1. 일반 유학생 Google 로그인 `GET /api/auth/social/google?role=STUDENT`으로 시작할 수 있다. 별도 프론트 시연 페이지나 sessionStorage의 시연 표시를 필수 조건으로 두지 않는다. Google 연결 해제까지 포함한 초기화를 준비하려면 `GET /api/auth/social/demo/google`로 로그인해 offline/consent 동의를 받는다. 이 추가 권한은 시연 API 사용 조건이 아니다.
 2. 기존대로 CSRF 조회 → `POST /api/auth/social/result` → `SIGNUP_REQUIRED` → 약관 표시·저장을 진행한다.
 3. 신규 가입 세션에서 `GET /api/auth/social/demo/registration`을 조회한다. `{"available":true}`인 경우에만 약관 저장 성공 후 `POST /api/auth/social/demo/registration`을 본문 없이 호출한다. 가입 쿠키와 CSRF 쿠키·`X-XSRF-TOKEN` 헤더를 포함한다.
@@ -76,10 +95,11 @@ sudo bash /home/ubuntu/HIRELINK-Backend/deploy/demo-reset.sh --reset
    - `domain/auth/controller/TemporaryOnboardingDemoController.java`의 학생용 start/available/prepare 메서드 및 의존성. 사업주 시연이 남아 있으면 startEmployer와 컨트롤러는 유지한다.
    - `domain/auth/service/TemporaryOnboardingDemoRegistry.java`
    - `domain/auth/service/TemporaryOnboardingDemoService.java`
+   - `domain/auth/service/TemporaryRegistrationDemoData.java`
    - `temporarydemo/TemporaryOnboardingDemoReset.java`
    - `src/test/java/com/hirelink/domain/auth/TemporaryOnboardingDemoIntegrationTest.java`
    - `deploy/demo-reset.sh`, 이 문서
 4. `SocialAuthService`의 temporaryDemo 필드·생성자 주입·recordLogin 호출, `SocialLoginConfig`의 onboardingDemo 조건, `SecurityConfig`의 학생용 demo matcher/GET 허용 목록을 제거한다. `SocialSignupRegistrationService.requireSession`을 private으로 되돌린다.
 5. CI의 학생용 CLI 검사 줄을 제거한다. 사업주 CLI도 제거한 뒤에만 `build.gradle`의 mainClass 명시와 `Validate temporary demo CLI packaging` 단계 전체를 제거한다.
 6. **적용된 V45 마이그레이션 파일은 삭제하지 않는다.** 새 마이그레이션으로 비어 있는 `temporary_onboarding_demo` 테이블을 제거한다. 기존 마이그레이션 이력은 보존한다.
-7. CI 검증 후 머지·배포한다. 일반 소셜 로그인·전화번호 인증·유학생 온보딩 API는 유지한다.
+7. `SocialSignupRegistrationService`의 앞면·뒷면 시연 분기를 제거해 항상 OCR/APICK을 사용하도록 복원한다. CI 검증 후 머지·배포한다. 일반 소셜 로그인·전화번호 인증·유학생 온보딩 API는 유지한다.
