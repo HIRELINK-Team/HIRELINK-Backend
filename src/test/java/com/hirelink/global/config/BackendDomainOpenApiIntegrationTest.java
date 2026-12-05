@@ -219,6 +219,10 @@ class BackendDomainOpenApiIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(student.path("properties").path("birthDate").path("format").asString()).isEqualTo("date");
 		assertThat(schema(document, "StudentProfileResponse").path("properties").propertyNames())
 				.contains("studyProgramId", "studyProgram", "gradeLevel", "profileImageUrl", "profileImageNumber", "careers");
+		JsonNode profileImageNumber = schema(document, "StudentProfileResponse").path("properties")
+				.path("profileImageNumber");
+		assertThat(profileImageNumber.path("minimum").asInt()).isEqualTo(1);
+		assertThat(profileImageNumber.path("maximum").asInt()).isEqualTo(20);
 		assertThat(schema(document, "StudentProfileUpdateResponse").path("properties").propertyNames())
 				.contains("studyProgramId", "studyProgram", "gradeLevel").doesNotContain("profileImageUrl", "careers");
 		JsonNode employer = schema(document, "EmployerProfileUpdateRequest");

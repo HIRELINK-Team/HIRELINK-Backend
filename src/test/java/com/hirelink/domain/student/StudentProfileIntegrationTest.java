@@ -90,7 +90,7 @@ class StudentProfileIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(body.path("nationality").asString()).isEqualTo("VN");
 		assertThat(body.path("currentRegion").asString()).isEqualTo(request.get("currentRegion"));
 		assertThat(body.path("koreanLevel").asString()).isEqualTo(koreanLevel);
-		assertThat(body.path("profileImageNumber").asInt()).isBetween(1, 37);
+		assertThat(body.path("profileImageNumber").asInt()).isBetween(1, 20);
 		assertThat(jdbc.queryForObject("select name from user_account where id = ?", String.class, userId))
 				.isEqualTo(request.get("name"));
 

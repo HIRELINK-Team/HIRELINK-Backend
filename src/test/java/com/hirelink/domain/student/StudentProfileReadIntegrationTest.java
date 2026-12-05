@@ -88,7 +88,7 @@ class StudentProfileReadIntegrationTest extends PostgreSQLIntegrationTest {
 		JsonNode body = mapper.readTree(response.body());
 		assertThat(body.size()).isEqualTo(22);
 		int profileImageNumber = body.path("profileImageNumber").asInt();
-		assertThat(profileImageNumber).isBetween(1, 37);
+		assertThat(profileImageNumber).isBetween(1, 20);
 		assertThat(mapper.readTree(get(token(userId, "STUDENT"), "").body()).path("profileImageNumber").asInt())
 				.isEqualTo(profileImageNumber);
 		assertThat(body.path("studyProgram").isNull()).isTrue();

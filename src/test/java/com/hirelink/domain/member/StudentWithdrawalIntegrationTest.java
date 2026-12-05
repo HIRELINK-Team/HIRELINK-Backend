@@ -222,7 +222,7 @@ class StudentWithdrawalIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(member.values()).containsOnlyNulls();
         var profile=jdbc.queryForMap("select * from student_profile where id=?",user);
         profile.remove("id"); profile.remove("retained_data_purged_at");
-        assertThat((Integer)profile.remove("profile_image_number")).isBetween(1, 37);
+        assertThat((Integer)profile.remove("profile_image_number")).isBetween(1, 20);
         assertThat(profile.values()).containsOnlyNulls();
         assertThat(jdbc.queryForList("select * from recommendation_batch")).isEqualTo(relatedBefore);
         assertThat(jdbc.queryForList("select * from user_account where id=?",other)).isEqualTo(otherBefore);

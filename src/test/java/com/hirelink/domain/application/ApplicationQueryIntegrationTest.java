@@ -314,7 +314,7 @@ class ApplicationQueryIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(detail.path("studentDataMasked").asBoolean()).isFalse();
 		assertThat(detail.path("desiredStartDate").asString()).isEqualTo("2026-11-10");
 		assertThat(detail.path("applicant").path("name").asString()).isEqualTo("지원 당시 유학생");
-		assertThat(detail.path("applicant").path("profileImageNumber").asInt()).isBetween(1, 37);
+		assertThat(detail.path("applicant").path("profileImageNumber").asInt()).isBetween(1, 20);
 		assertThat(detail.path("matchResult").path("matchScore").decimalValue()).isEqualByComparingTo("85.00");
 		assertThat(item.path("studentDataMasked").asBoolean()).isFalse();
 		assertThat(item.path("applicantName").asString()).isEqualTo("지원 당시 유학생");
