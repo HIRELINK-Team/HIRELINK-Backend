@@ -100,6 +100,80 @@ class RecommendationApiIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
+	void excludesWithdrawnEmployerPostingsFromInitialRecommendations() throws Exception {
+		long student = createStudent(true);
+		long withdrawnEmployer = createUser("EMPLOYER");
+		long activeEmployer = createUser("EMPLOYER");
+		long excludedPosting = createPosting(withdrawnEmployer, "탈퇴 사업주 공고", 15000, "RECRUITING");
+		long includedPosting = createPosting(activeEmployer, "활성 사업주 공고", 14000, "RECRUITING");
+		jdbc.update("update user_account set withdrawn_at = now() where id = ?", withdrawnEmployer);
+
+		JsonNode created = body(post(token(student, "STUDENT"), "/api/recommendations"), 201);
+
+		assertThat(created.path("recommendationCount").asInt()).isOne();
+		assertThat(jdbc.queryForList("select job_posting_id from recommendation where batch_id = ?", Long.class,
+				created.path("batchId").asLong())).containsExactly(includedPosting).doesNotContain(excludedPosting);
+	}
+
+	@Test
+	void keepsStoredRecommendationUntilManualRefreshAndAllowsItsDetail() throws Exception {
+		long student = createStudent(true);
+		long withdrawnEmployer = createUser("EMPLOYER");
+		long firstActiveEmployer = createUser("EMPLOYER");
+		long secondActiveEmployer = createUser("EMPLOYER");
+		long withdrawnPosting = createPosting(withdrawnEmployer, "탈퇴 예정 공고", 16000, "RECRUITING");
+		createPosting(firstActiveEmployer, "활성 공고 1", 14000, "RECRUITING");
+		createPosting(secondActiveEmployer, "활성 공고 2", 13000, "RECRUITING");
+		long replacementEmployer = createUser("EMPLOYER");
+		long replacementPosting = createPosting(replacementEmployer, "대체 공고", 12000, "RECRUITING");
+		JsonNode created = body(post(token(student, "STUDENT"), "/api/recommendations"), 201);
+		long oldBatchId = created.path("batchId").asLong();
+		long withdrawnRecommendation = jdbc.queryForObject(
+				"select id from recommendation where batch_id = ? and job_posting_id = ?", Long.class,
+				oldBatchId, withdrawnPosting);
+		jdbc.update("update user_account set withdrawn_at = now() where id = ?", withdrawnEmployer);
+
+		assertThat(body(get(token(student, "STUDENT"),
+				"/api/recommendations/" + withdrawnRecommendation), 200)
+				.path("jobPostingId").asLong()).isEqualTo(withdrawnPosting);
+		JsonNode list = body(get(token(student, "STUDENT"), "/api/recommendations"), 200);
+
+		assertThat(list.path("batchId").asLong()).isEqualTo(oldBatchId);
+		assertThat(list.path("refreshRequired").asBoolean()).isFalse();
+		List<Long> postingIds = new ArrayList<>();
+		list.path("recommendations").forEach(item -> postingIds.add(item.path("jobPostingId").asLong()));
+		assertThat(postingIds).contains(withdrawnPosting).doesNotContain(replacementPosting);
+
+		JsonNode refreshed = body(post(token(student, "STUDENT"), "/api/recommendations/refresh"), 200);
+		assertThat(refreshed.path("batchId").asLong()).isNotEqualTo(oldBatchId);
+		assertThat(refreshed.path("refreshed").asBoolean()).isTrue();
+		assertThat(jdbc.queryForList("""
+				select job_posting_id from recommendation where batch_id = ? order by rank
+				""", Long.class, refreshed.path("batchId").asLong()))
+				.contains(replacementPosting).doesNotContain(withdrawnPosting);
+	}
+
+	@Test
+	void automaticRefreshExcludesWithdrawnEmployerPostingFromNewBatch() throws Exception {
+		long student = createStudent(true);
+		long withdrawnEmployer = createUser("EMPLOYER");
+		long withdrawnPosting = createPosting(withdrawnEmployer, "기존 공고", 15000, "RECRUITING");
+		JsonNode created = body(post(token(student, "STUDENT"), "/api/recommendations"), 201);
+		long replacementEmployer = createUser("EMPLOYER");
+		long replacementPosting = createPosting(replacementEmployer, "대체 공고", 14000, "RECRUITING");
+		jdbc.update("update user_account set withdrawn_at = now() where id = ?", withdrawnEmployer);
+		jdbc.update("update recommendation_batch set created_at = now() - interval '25 hours' where id = ?",
+				created.path("batchId").asLong());
+
+		JsonNode list = body(get(token(student, "STUDENT"), "/api/recommendations"), 200);
+
+		assertThat(list.path("batchId").asLong()).isNotEqualTo(created.path("batchId").asLong());
+		assertThat(list.path("refreshRequired").asBoolean()).isFalse();
+		assertThat(list.path("recommendations")).singleElement()
+				.satisfies(item -> assertThat(item.path("jobPostingId").asLong()).isEqualTo(replacementPosting));
+	}
+
+	@Test
 	void createsEmptyBatchAndRejectsEveryLaterInitialCreation() throws Exception {
 		long student = createStudent(true);
 
