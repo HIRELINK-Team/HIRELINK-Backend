@@ -164,7 +164,7 @@ class EmploymentMatchDetailIntegrationTest extends PostgreSQLIntegrationTest {
 				"visaType", "topikLevel");
 		assertThat(student.path("name").asString()).isEqualTo("지원 당시 유학생");
 		assertThat(student.path("profileImageUrl").asString()).isEqualTo(imageUrl);
-		assertThat(student.path("profileImageNumber").asInt()).isBetween(1, 37);
+		assertThat(student.path("profileImageNumber").asInt()).isBetween(1, 20);
 		assertThat(student.path("nationality").asString()).isEqualTo("VN");
 		assertThat(student.path("visaType").asString()).isEqualTo("D-2-2");
 		assertThat(student.path("topikLevel").asInt()).isEqualTo(4);

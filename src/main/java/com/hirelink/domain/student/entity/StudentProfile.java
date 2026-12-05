@@ -114,7 +114,7 @@ public class StudentProfile {
 		this.nationality = nationality;
 		this.currentRegion = currentRegion;
 		this.koreanLevel = koreanLevel;
-		this.profileImageNumber = ThreadLocalRandom.current().nextInt(1, 38);
+		this.profileImageNumber = ThreadLocalRandom.current().nextInt(1, 21);
 	}
 
 	public Long getId() {

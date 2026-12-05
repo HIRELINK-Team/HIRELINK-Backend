@@ -77,7 +77,7 @@ public record StudentProfileResponse(
 				example = "https://example.com/profile.jpg",
 				requiredMode = Schema.RequiredMode.REQUIRED, nullable = true)
 		String profileImageUrl,
-		@Schema(description = "프론트 기본 프로필 이미지 번호", minimum = "1", maximum = "37", example = "12", requiredMode = Schema.RequiredMode.REQUIRED, nullable = false)
+		@Schema(description = "프론트 기본 프로필 이미지 번호", minimum = "1", maximum = "20", example = "12", requiredMode = Schema.RequiredMode.REQUIRED, nullable = false)
 		Integer profileImageNumber,
 		@Schema(description = "배지 발급 시각 (ISO-8601). 미발급 시 null",
 				example = "2026-11-01T01:00:00Z", type = "string", format = "date-time",
