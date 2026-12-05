@@ -80,12 +80,12 @@ public class SocialSignupRegistrationService {
 					.orElseGet(() -> new SocialSignupRegistration(session.getTokenHash()));
 			registration.resetFront();
 			registration = registrations.saveAndFlush(registration);
-			// Fixed-account demo remains separate from the opt-in sample-file mode.
+			// Fixed-account demo remains separate from the opt-in sample OCR mode.
 			boolean fixedDemo = TemporaryOnboardingDemoRegistry.eligible(session);
-			boolean sample = !fixedDemo && sampleDemo.matchesFront(bytes);
 			JsonNode result = fixedDemo
 					? TemporaryRegistrationDemoData.front(mapper)
 					: ocr.recognize(bytes, file.getContentType(), true);
+			boolean sample = !fixedDemo && sampleDemo.matchesFront(result);
 			if (sample) { result = sampleDemo.correctFront(result); }
 			String name = text(result, "name");
 			String country = countryCode(text(result, "nationality"));
@@ -121,12 +121,15 @@ public class SocialSignupRegistrationService {
 			registrations.flush();
 			boolean sample = front.has(RegistrationSampleDemo.PAYLOAD_KEY);
 			if (sample) {
-				sampleDemo.requireBack(text(front, RegistrationSampleDemo.PAYLOAD_KEY), bytes);
+				sampleDemo.requireActive(text(front, RegistrationSampleDemo.PAYLOAD_KEY));
 			}
 			boolean demo = sample || TemporaryOnboardingDemoRegistry.eligible(session);
 			JsonNode result = !sample && demo ? TemporaryRegistrationDemoData.back(mapper)
 					: ocr.recognize(bytes, file.getContentType(), false);
-			if (sample) { result = sampleDemo.correctBack(result); }
+			if (sample) {
+				sampleDemo.requireBack(text(front, RegistrationSampleDemo.PAYLOAD_KEY), result);
+				result = sampleDemo.correctBack(result);
+			}
 			LocalDate permitDate = optionalDate(result, "permitDate");
 			LocalDate reportDate = optionalDate(result, "reportDate");
 			LocalDate expiry = date(result, "stayExpiresOn");

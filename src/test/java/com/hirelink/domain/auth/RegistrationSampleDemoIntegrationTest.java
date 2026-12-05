@@ -11,9 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Base64;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.hirelink.domain.auth.service.RegistrationSampleDemo;
 import java.util.List;
@@ -85,8 +84,6 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
 		registry.add("auth.social.frontend-redirect-uri", () -> "http://localhost/social/callback");
 		registry.add("registration-verification.enabled", () -> true);
 		registry.add("registration-verification.sample-demo.enabled", () -> true);
-		registry.add("registration-verification.sample-demo.front-sha256", () -> digest(PNG));
-		registry.add("registration-verification.sample-demo.back-sha256", () -> digest(BACK));
 		registry.add("registration-verification.encryption-key", () -> Base64.getEncoder().encodeToString(new byte[32]));
 		for (String provider : new String[]{"google", "kakao"}) {
 			registry.add("auth.social." + provider + ".client-id", () -> "test-client");
@@ -109,8 +106,7 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
 		setSession(AuthProvider.GOOGLE, MemberRole.STUDENT, "presenter");
 		csrf = JSON.readTree(get("/api/auth/csrf").body()).path("token").asString();
 		today = LocalDate.now(ZoneId.of("Asia/Seoul"));
-		when(ocr.recognize(any(), anyString(), eq(true))).thenAnswer(invocation -> frontResult());
-		when(ocr.recognize(any(), anyString(), eq(false))).thenAnswer(invocation -> backResult(today, "00000000001"));
+		sampleOcr();
 	}
 
     @ParameterizedTest
@@ -151,13 +147,16 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
     }
 
     @Test
-    void mismatchedBackDoesNotVerifyAndCanBeRetriedWithOriginal() throws Exception {
+    void mismatchedBackOcrDoesNotVerifyAndCanBeRetried() throws Exception {
         agree();
         assertThat(upload("front", PNG).statusCode()).isEqualTo(200);
-        assertError(upload("back", PNG), 422, "REGISTRATION_SAMPLE_MISMATCH");
+        when(ocr.recognize(any(), anyString(), eq(false))).thenAnswer(invocation -> backResult(today, SERIAL));
+        assertError(upload("back", BACK), 422, "REGISTRATION_SAMPLE_MISMATCH");
         assertError(phoneRequest(), 409, "REGISTRATION_VERIFICATION_REQUIRED");
+        sampleOcr();
         assertThat(upload("back", BACK).statusCode()).isEqualTo(200);
         verify(ocr).recognize(any(), anyString(), eq(true));
+        verify(ocr, times(2)).recognize(any(), anyString(), eq(false));
         verifyNoInteractions(apick, smsSender);
     }
 
@@ -178,26 +177,29 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
 
     @Test
     void nonmatchingFrontAndSampleBackUseRealOcrAndApick() throws Exception {
+        when(ocr.recognize(any(), anyString(), eq(true))).thenAnswer(invocation -> frontResult());
         agree();
         assertThat(upload("front", BACK).statusCode()).isEqualTo(200);
         assertThat(upload("back", BACK).statusCode()).isEqualTo(200);
         verify(ocr).recognize(any(), anyString(), eq(true));
         verify(ocr).recognize(any(), anyString(), eq(false));
-        verify(apick).verify(NUMBER, LocalDate.of(2020, 1, 1), SERIAL);
+        verify(apick).verify(NUMBER, LocalDate.of(2020, 1, 1), "10231111111");
     }
 
     @Test
     void ordinaryFrontReuploadRemovesPreviousSampleEligibility() throws Exception {
         agree();
         assertThat(upload("front", PNG).statusCode()).isEqualTo(200);
+        ordinaryOcr();
         assertThat(upload("front", BACK).statusCode()).isEqualTo(200);
         assertThat(upload("back", BACK).statusCode()).isEqualTo(200);
         verify(apick).verify(NUMBER, LocalDate.of(2020, 1, 1), SERIAL);
     }
 
     @Test
-    void disabledModeUsesNormalVerificationEvenForExactSample() throws Exception {
+    void disabledModeKeepsOrdinaryVerification() throws Exception {
         ReflectionTestUtils.setField(sampleDemo, "enabled", false);
+        ordinaryOcr();
         agree();
         assertThat(upload("front", PNG).statusCode()).isEqualTo(200);
         assertThat(upload("back", BACK).statusCode()).isEqualTo(200);
@@ -230,7 +232,8 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
     void swaggerDescribesSampleModeAndFailures() throws Exception {
         JsonNode paths = JSON.readTree(get("/v3/api-docs").body()).path("paths");
         JsonNode front = paths.path(PATH + "front").path("post");
-        assertThat(front.path("description").asString()).contains("REGISTRATION_SAMPLE_DEMO_ENABLED", "SHA-256", "Google", "Kakao");
+        assertThat(front.path("description").asString()).contains("REGISTRATION_SAMPLE_DEMO_ENABLED", "OCR 추출값", "Google", "Kakao")
+            .doesNotContain("SHA-256");
         JsonNode back = paths.path(PATH + "back").path("post");
         assertThat(back.path("responses").path("422").toString()).contains("REGISTRATION_SAMPLE_MISMATCH");
         assertThat(back.path("responses").path("503").toString()).contains("REGISTRATION_SAMPLE_DEMO_UNAVAILABLE");
@@ -263,6 +266,7 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
     void samplePreservesValidOcrValuesAndOptionalMissingDates() throws Exception {
         agree();
         assertThat(upload("front", PNG).statusCode()).isEqualTo(200);
+        when(ocr.recognize(any(), anyString(), eq(false))).thenAnswer(invocation -> backResult(today, "10231111111"));
         HttpResponse<String> back = upload("back", BACK);
         assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
         JsonNode result = JSON.readTree(back.body());
@@ -270,6 +274,52 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(result.path("permitDate").isNull()).isTrue();
         assertThat(result.path("reportDate").isNull()).isTrue();
         verifyNoInteractions(apick);
+    }
+
+    @Test
+    void differentImageBytesWithMatchingOcrStillQualify() throws Exception {
+        agree();
+        assertThat(upload("front", BACK).statusCode()).isEqualTo(200);
+        assertThat(upload("back", PNG).statusCode()).isEqualTo(200);
+        verify(ocr).recognize(any(), anyString(), eq(true));
+        verify(ocr).recognize(any(), anyString(), eq(false));
+        verifyNoInteractions(apick);
+    }
+
+    @Test
+    void disabledModeDoesNotCorrectSampleOcr() throws Exception {
+        ReflectionTestUtils.setField(sampleDemo, "enabled", false);
+        agree();
+        assertError(upload("front", PNG), 422, "UNREADABLE_REGISTRATION");
+        assertError(phoneRequest(), 409, "REGISTRATION_VERIFICATION_REQUIRED");
+        verify(ocr).recognize(any(), anyString(), eq(true));
+        verifyNoInteractions(apick, smsSender);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"serialNumber", "stayExpiresOn"})
+    void missingBackFieldsCannotVerifySample(String missingField) throws Exception {
+        agree();
+        assertThat(upload("front", PNG).statusCode()).isEqualTo(200);
+        var result = JSON.createObjectNode().put("serialNumber", "10231111111")
+            .put("stayExpiresOn", "2025-04-01");
+        result.remove(missingField);
+        when(ocr.recognize(any(), anyString(), eq(false))).thenReturn(result);
+        assertError(upload("back", BACK), 422, "UNREADABLE_REGISTRATION");
+        assertError(phoneRequest(), 409, "REGISTRATION_VERIFICATION_REQUIRED");
+        verifyNoInteractions(apick, smsSender);
+    }
+
+    @Test
+    void backOcrFailureCannotVerifySample() throws Exception {
+        agree();
+        assertThat(upload("front", PNG).statusCode()).isEqualTo(200);
+        when(ocr.recognize(any(), anyString(), eq(false))).thenThrow(
+            new com.hirelink.global.exception.SocialAuthException(org.springframework.http.HttpStatus.BAD_GATEWAY,
+                "REGISTRATION_OCR_FAILED", "등록증 인식 서비스를 이용할 수 없습니다."));
+        assertError(upload("back", BACK), 502, "REGISTRATION_OCR_FAILED");
+        assertError(phoneRequest(), 409, "REGISTRATION_VERIFICATION_REQUIRED");
+        verifyNoInteractions(apick, smsSender);
     }
 
     private void sampleOcr() {
@@ -283,9 +333,9 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
             """));
     }
 
-    private static String digest(byte[] bytes) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
-        catch (Exception exception) { throw new IllegalStateException(exception); }
+    private void ordinaryOcr() {
+        when(ocr.recognize(any(), anyString(), eq(true))).thenAnswer(invocation -> frontResult());
+        when(ocr.recognize(any(), anyString(), eq(false))).thenAnswer(invocation -> backResult(today, SERIAL));
     }
 
     private void setSession(AuthProvider provider, MemberRole role, String subject) {

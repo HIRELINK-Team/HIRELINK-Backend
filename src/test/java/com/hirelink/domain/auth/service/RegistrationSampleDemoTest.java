@@ -1,48 +1,63 @@
 package com.hirelink.domain.auth.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
-
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import com.hirelink.global.exception.SocialAuthException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import static org.assertj.core.api.Assertions.*;
 
 class RegistrationSampleDemoTest {
 
-    private static final byte[] FRONT = "synthetic-front".getBytes(StandardCharsets.UTF_8);
-    private static final byte[] BACK = "synthetic-back".getBytes(StandardCharsets.UTF_8);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
-    @Test
-    void matchesExactBytesAndRequiresTheSameConfiguredPair() throws Exception {
-        var mode = new RegistrationSampleDemo(true, digest(FRONT).toUpperCase(), digest(BACK));
-        assertThat(mode.matchesFront(FRONT)).isTrue();
-        assertThat(mode.matchesFront(BACK)).isFalse();
-        assertThat(mode.matchesFront("synthetic-front ".getBytes(StandardCharsets.UTF_8))).isFalse();
-        assertThatCode(() -> mode.requireBack(mode.sampleSet(), BACK)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> mode.requireBack(mode.sampleSet(), FRONT)).isInstanceOf(SocialAuthException.class);
-        var changed = new RegistrationSampleDemo(true, digest(BACK), digest(FRONT));
-        assertThatThrownBy(() -> changed.requireActive(mode.sampleSet())).isInstanceOf(SocialAuthException.class);
+    private ObjectNode front() {
+        return JSON.createObjectNode().put("name", "HONG SAMPLE").put("issueDate", "2023-04-01")
+            .put("nationality", "REPUBLIC OF UTOPIA").put("visaCode", "D-8")
+            .put("registrationNumber", "1234561234567");
     }
 
     @Test
-    void disabledModeCannotAcceptSamplesOrAnOldMarker() throws Exception {
-        var active = new RegistrationSampleDemo(true, digest(FRONT), digest(BACK));
-        var disabled = new RegistrationSampleDemo(false, "", "");
-        assertThat(disabled.matchesFront(FRONT)).isFalse();
+    void matchesSampleOcrAndPreservesUncorrectedFields() {
+        var mode = new RegistrationSampleDemo(true);
+        var original = front();
+        assertThat(mode.matchesFront(original)).isTrue();
+        var corrected = mode.correctFront(original);
+        assertThat(corrected.path("nationality").asString()).isEqualTo("VN");
+        assertThat(corrected.path("visaCode").asString()).isEqualTo("D-2");
+        assertThat(corrected.path("registrationNumber").asString()).isEqualTo("0001015000000");
+        assertThat(corrected.path("name")).isEqualTo(original.path("name"));
+        assertThat(corrected.path("issueDate")).isEqualTo(original.path("issueDate"));
+        assertThat(original.path("nationality").asString()).isEqualTo("REPUBLIC OF UTOPIA");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"nationality,VIETNAM", "visaCode,D-2", "registrationNumber,0001015000000"})
+    void partialFrontMatchDoesNotQualify(String field, String value) {
+        assertThat(new RegistrationSampleDemo(true).matchesFront(front().put(field, value))).isFalse();
+    }
+
+    @Test
+    void backRequiresSampleSerialAndMissingSerialFails() {
+        var mode = new RegistrationSampleDemo(true);
+        assertThatCode(() -> mode.requireBack(mode.sampleSet(), JSON.createObjectNode()
+            .put("serialNumber", "10231111111"))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> mode.requireBack(mode.sampleSet(), JSON.createObjectNode()
+            .put("serialNumber", "00000000001"))).isInstanceOf(SocialAuthException.class);
+        assertThatThrownBy(() -> mode.requireBack(mode.sampleSet(), JSON.createObjectNode()))
+            .isInstanceOf(SocialAuthException.class);
+    }
+
+    @Test
+    void disabledModeAndLegacySessionCannotAcceptSamples() {
+        var active = new RegistrationSampleDemo(true);
+        var disabled = new RegistrationSampleDemo(false);
+        assertThat(disabled.matchesFront(front())).isFalse();
         assertThatThrownBy(() -> disabled.requireActive(active.sampleSet())).isInstanceOf(SocialAuthException.class);
-    }
-
-    @Test
-    void invalidEnabledConfigurationFailsClosed() throws Exception {
-        assertThatThrownBy(() -> new RegistrationSampleDemo(true, "", "")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new RegistrationSampleDemo(true, "z".repeat(64), digest(BACK))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new RegistrationSampleDemo(true, digest(FRONT), digest(FRONT))).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    private static String digest(byte[] bytes) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        assertThatThrownBy(() -> active.requireActive("a".repeat(64) + ":" + "b".repeat(64)))
+            .isInstanceOf(SocialAuthException.class);
     }
 }
