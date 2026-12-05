@@ -49,12 +49,13 @@ public class SocialSignupRegistrationService {
 	private final RegistrationOcrClient ocr;
 	private final ApickRegistrationClient apick;
 	private final ObjectMapper mapper;
+	private final RegistrationSampleDemo sampleDemo;
 	private final boolean enabled;
 	private final boolean socialEnabled;
 
 	public SocialSignupRegistrationService(SocialAuthService auth, SocialSignupTermsService terms,
 			SocialSignupRegistrationRepository registrations, RegistrationCipher cipher, RegistrationOcrClient ocr,
-			ApickRegistrationClient apick, ObjectMapper mapper,
+			ApickRegistrationClient apick, ObjectMapper mapper, RegistrationSampleDemo sampleDemo,
 			@Value("${registration-verification.enabled:false}") boolean enabled,
 			@Value("${auth.social.enabled:false}") boolean socialEnabled) {
 		this.auth = auth;
@@ -64,6 +65,7 @@ public class SocialSignupRegistrationService {
 		this.ocr = ocr;
 		this.apick = apick;
 		this.mapper = mapper;
+		this.sampleDemo = sampleDemo;
 		this.enabled = enabled;
 		this.socialEnabled = socialEnabled;
 	}
@@ -78,8 +80,10 @@ public class SocialSignupRegistrationService {
 					.orElseGet(() -> new SocialSignupRegistration(session.getTokenHash()));
 			registration.resetFront();
 			registration = registrations.saveAndFlush(registration);
-			// Eligibility comes only from the verified signup session, never upload fields.
-			JsonNode result = TemporaryOnboardingDemoRegistry.eligible(session)
+			// Fixed-account demo remains separate from the opt-in sample-file mode.
+			boolean fixedDemo = TemporaryOnboardingDemoRegistry.eligible(session);
+			boolean sample = !fixedDemo && sampleDemo.matchesFront(bytes);
+			JsonNode result = fixedDemo || sample
 					? TemporaryRegistrationDemoData.front(mapper)
 					: ocr.recognize(bytes, file.getContentType(), true);
 			String name = text(result, "name");
@@ -94,6 +98,7 @@ public class SocialSignupRegistrationService {
 			ObjectNode payload = mapper.createObjectNode();
 			payload.put("name", name).put("nationalityCode", country).put("visaCode", visa)
 					.put("registrationNumber", number).put("issueDate", issued.toString());
+			if (sample) { payload.put(RegistrationSampleDemo.PAYLOAD_KEY, sampleDemo.sampleSet()); }
 			registration.saveFront(cipher.encrypt(mapper.writeValueAsString(payload), session.getTokenHash()));
 			return new RegistrationFrontResponse(name, country, visa, number.substring(0, 6) + "-" + number.substring(6), issued, session.getExpiresAt());
 		} finally {
@@ -113,7 +118,11 @@ public class SocialSignupRegistrationService {
 		try {
 			registration.resetBack();
 			registrations.flush();
-			boolean demo = TemporaryOnboardingDemoRegistry.eligible(session);
+			boolean sample = front.has(RegistrationSampleDemo.PAYLOAD_KEY);
+			if (sample) {
+				sampleDemo.requireBack(text(front, RegistrationSampleDemo.PAYLOAD_KEY), bytes);
+			}
+			boolean demo = sample || TemporaryOnboardingDemoRegistry.eligible(session);
 			JsonNode result = demo ? TemporaryRegistrationDemoData.back(mapper)
 					: ocr.recognize(bytes, file.getContentType(), false);
 			LocalDate expiry = date(result, "stayExpiresOn");

@@ -50,7 +50,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 	})),
 	@ApiResponse(responseCode = "429", description = "발송 제한 또는 유효한 인증의 5회 오입력 차단", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = @ExampleObject(name = "PHONE_VERIFICATION_RATE_LIMIT", value = "{\"code\":\"PHONE_VERIFICATION_RATE_LIMIT\",\"message\":\"인증 요청 횟수를 초과했습니다. 잠시 후 다시 시도해주세요.\"}"))),
 	@ApiResponse(responseCode = "422", description = "PDF 체류기간 만료 · 미지원 체류자격", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = { @ExampleObject(name = "UNSUPPORTED_VISA", value = "{\"code\":\"UNSUPPORTED_VISA\",\"message\":\"등록증에서 확인한 체류자격이 D-2여야 합니다.\"}"), @ExampleObject(name = "STAY_DOCUMENT_EXPIRED", value = "{\"code\":\"STAY_DOCUMENT_EXPIRED\",\"message\":\"증빙서류의 체류기간이 지났습니다. 등록증 앞면부터 다시 확인해주세요.\"}") })),
-	@ApiResponse(responseCode = "503", description = "소셜 로그인 비활성화 또는 등록증 암호화 설정 오류", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
+	@ApiResponse(responseCode = "503", description = "소셜 로그인 비활성화·등록증 암호화 설정 오류 또는 샘플 시연 종료", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class), examples = {
+		@ExampleObject(name = "REGISTRATION_SAMPLE_DEMO_UNAVAILABLE", value = "{\"code\":\"REGISTRATION_SAMPLE_DEMO_UNAVAILABLE\",\"message\":\"샘플 시연이 종료되었거나 설정이 변경되었습니다. 등록증 앞면부터 다시 진행해주세요.\"}"),
 		@ExampleObject(name = "SOCIAL_LOGIN_UNAVAILABLE", value = "{\"code\":\"SOCIAL_LOGIN_UNAVAILABLE\",\"message\":\"소셜 로그인 준비 중입니다.\"}"),
 		@ExampleObject(name = "REGISTRATION_VERIFICATION_UNAVAILABLE", value = "{\"code\":\"REGISTRATION_VERIFICATION_UNAVAILABLE\",\"message\":\"등록증 확인 서비스를 이용할 수 없습니다.\"}") }))
 })
