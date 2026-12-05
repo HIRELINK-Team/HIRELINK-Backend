@@ -2,11 +2,8 @@ package com.hirelink.domain.auth.service;
 
 import static com.hirelink.domain.auth.service.RegistrationDocumentSupport.*;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.HexFormat;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -17,33 +14,27 @@ import com.hirelink.global.exception.SocialAuthException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Temporary presentation mode. Only exact, server-configured sample bytes qualify. */
+/** Temporary presentation mode identified by the sample's OCR values. */
 @Component
 public class RegistrationSampleDemo {
 
 	static final String PAYLOAD_KEY = "registrationSampleSet";
+	private static final String SAMPLE_SET = "ocr-sample-v1";
 	private final boolean enabled;
-	private final String frontHash;
-	private final String backHash;
 
 	public RegistrationSampleDemo(
-			@Value("${registration-verification.sample-demo.enabled:false}") boolean enabled,
-			@Value("${registration-verification.sample-demo.front-sha256:}") String frontHash,
-			@Value("${registration-verification.sample-demo.back-sha256:}") String backHash) {
+			@Value("${registration-verification.sample-demo.enabled:false}") boolean enabled) {
 		this.enabled = enabled;
-		this.frontHash = frontHash.trim().toLowerCase(java.util.Locale.ROOT);
-		this.backHash = backHash.trim().toLowerCase(java.util.Locale.ROOT);
-		if (enabled && (!this.frontHash.matches("[0-9a-f]{64}")
-				|| !this.backHash.matches("[0-9a-f]{64}") || this.frontHash.equals(this.backHash))) {
-			throw new IllegalArgumentException("Sample demo requires distinct front/back SHA-256 hashes");
-		}
 	}
 
-	public boolean matchesFront(byte[] bytes) {
-		return enabled && frontHash.equals(sha256(bytes));
+	public boolean matchesFront(JsonNode result) {
+		return enabled
+				&& "REPUBLIC OF UTOPIA".equalsIgnoreCase(text(result, "nationality"))
+				&& "D-8".equals(text(result, "visaCode"))
+				&& "1234561234567".equals(text(result, "registrationNumber"));
 	}
 
-	// Called only after the original file hash matches. Missing OCR fields still fail.
+	// Called only after the sample OCR values match. Missing OCR fields still fail.
 	JsonNode correctFront(JsonNode result) {
 		text(result, "name");
 		date(result, "issueDate");
@@ -66,7 +57,7 @@ public class RegistrationSampleDemo {
 		return corrected;
 	}
 
-	String sampleSet() { return frontHash + ":" + backHash; }
+	String sampleSet() { return SAMPLE_SET; }
 
 	void requireActive(String sampleSet) {
 		if (!enabled || !sampleSet().equals(sampleSet)) {
@@ -75,19 +66,11 @@ public class RegistrationSampleDemo {
 		}
 	}
 
-	void requireBack(String sampleSet, byte[] bytes) {
+	void requireBack(String sampleSet, JsonNode result) {
 		requireActive(sampleSet);
-		if (!backHash.equals(sha256(bytes))) {
+		if (!"10231111111".equals(text(result, "serialNumber"))) {
 			throw new SocialAuthException(HttpStatus.UNPROCESSABLE_ENTITY, "REGISTRATION_SAMPLE_MISMATCH",
-					"지정된 시연용 뒷면 원본 파일을 업로드해주세요. 일반 등록증은 앞면부터 다시 진행해주세요.");
-		}
-	}
-
-	private static String sha256(byte[] bytes) {
-		try {
-			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-		} catch (NoSuchAlgorithmException exception) {
-			throw new IllegalStateException("SHA-256 is unavailable", exception);
+					"시연용 등록증 뒷면의 일련번호가 일치하지 않습니다. 샘플 뒷면을 다시 촬영하거나 업로드해주세요.");
 		}
 	}
 }
