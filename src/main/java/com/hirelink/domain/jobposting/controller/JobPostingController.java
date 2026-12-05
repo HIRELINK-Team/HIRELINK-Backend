@@ -105,11 +105,11 @@ public class JobPostingController {
 	}
 
 	@Operation(summary = "내 채용공고 목록 조회",
-			description = "사업주 본인 사업장의 공고를 생성 시각 내림차순·같으면 ID 내림차순으로 반환한다. 기본은 RECRUITING·CLOSED, includeDraft=true이면 DRAFT도 포함한다. status를 지정하면 includeDraft보다 우선한다. status=DRAFT와 잘못된 필터값은 400이다. 임시저장 미입력은 null, 근무시간은 []다. 페이지네이션과 조회 중 자동 마감은 없다.")
+			description = "사업주 본인 사업장의 공고를 생성 시각 내림차순·같으면 ID 내림차순으로 반환한다. defaultImageNumber는 프론트가 관리하는 기본 이미지 20개 중 공고별로 저장된 번호다. 기본은 RECRUITING·CLOSED, includeDraft=true이면 DRAFT도 포함한다. status를 지정하면 includeDraft보다 우선한다. status=DRAFT와 잘못된 필터값은 400이다. 임시저장 미입력은 null, 근무시간은 []다. 페이지네이션과 조회 중 자동 마감은 없다.")
 	@ApiResponses({
 		@ApiResponse(responseCode = "200", description = "처리 성공",
 				content = @Content(mediaType = "application/json", schema = @Schema(implementation = JobPostingListResponse.class),
-						examples = @ExampleObject(name = "success", value = "{\"jobPostings\":[{\"jobPostingId\":1,\"workplaceId\":1,\"workplaceName\":\"예시카페\",\"jobRole\":\"바리스타\",\"wageType\":\"HOURLY\",\"wageAmount\":13000,\"status\":\"RECRUITING\",\"applicationDeadlineDate\":\"2027-03-14\",\"workTimes\":[{\"dayOfWeek\":\"MON\",\"startTime\":\"09:00\",\"endTime\":\"13:00\"}],\"createdAt\":\"2026-11-01T01:00:00Z\"}]}"))),
+						examples = @ExampleObject(name = "success", value = "{\"jobPostings\":[{\"jobPostingId\":1,\"defaultImageNumber\":12,\"workplaceId\":1,\"workplaceName\":\"예시카페\",\"jobRole\":\"바리스타\",\"wageType\":\"HOURLY\",\"wageAmount\":13000,\"status\":\"RECRUITING\",\"applicationDeadlineDate\":\"2027-03-14\",\"workTimes\":[{\"dayOfWeek\":\"MON\",\"startTime\":\"09:00\",\"endTime\":\"13:00\"}],\"createdAt\":\"2026-11-01T01:00:00Z\"}]}"))),
 		@ApiResponse(responseCode = "400", description = "입력 형식 또는 값 오류",
 				content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class),
 						examples = {

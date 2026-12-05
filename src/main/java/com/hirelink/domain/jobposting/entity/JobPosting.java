@@ -2,6 +2,7 @@ package com.hirelink.domain.jobposting.entity;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.concurrent.ThreadLocalRandom;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -73,6 +74,9 @@ public class JobPosting {
 	@Column(name = "application_deadline_date")
 	private LocalDate applicationDeadlineDate;
 
+	@Column(name = "default_image_number", nullable = false)
+	private Integer defaultImageNumber;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -88,6 +92,7 @@ public class JobPosting {
 	public JobPosting(Workplace workplace, JobPostingStatus status) {
 		this.workplace = workplace;
 		this.status = status;
+		this.defaultImageNumber = ThreadLocalRandom.current().nextInt(1, 21);
 	}
 
 	public JobPosting(Workplace workplace, JobPostingStatus status, BusinessType businessType, String title,
@@ -201,6 +206,10 @@ public class JobPosting {
 
 	public LocalDate getApplicationDeadlineDate() {
 		return applicationDeadlineDate;
+	}
+
+	public Integer getDefaultImageNumber() {
+		return defaultImageNumber;
 	}
 
 	public Instant getCreatedAt() {
