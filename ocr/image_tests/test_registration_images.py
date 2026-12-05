@@ -35,4 +35,5 @@ class RegistrationImageTest(unittest.TestCase):
     def test_back_image(self):
         self.assertEqual(self.recognize("permanent-resident-back.jpg", "image/jpeg", "back"), {
             "stayExpiresOn": "2033-04-01", "serialNumber": "10231111111",
+            "reportDate": "2023-04-01",
         })

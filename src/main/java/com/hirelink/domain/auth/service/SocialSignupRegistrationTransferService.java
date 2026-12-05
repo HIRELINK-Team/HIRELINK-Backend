@@ -25,15 +25,17 @@ public class SocialSignupRegistrationTransferService {
 	private final StudentRegistrationVerificationRepository verifiedRegistrations;
 	private final RegistrationCipher cipher;
 	private final ObjectMapper mapper;
+	private final RegistrationSampleDemo sampleDemo;
 	private final boolean enabled;
 
 	public SocialSignupRegistrationTransferService(SocialSignupRegistrationRepository registrations,
 			StudentRegistrationVerificationRepository verifiedRegistrations, RegistrationCipher cipher,
-			ObjectMapper mapper, @Value("${registration-verification.enabled:false}") boolean enabled) {
+			ObjectMapper mapper, RegistrationSampleDemo sampleDemo, @Value("${registration-verification.enabled:false}") boolean enabled) {
 		this.registrations = registrations;
 		this.verifiedRegistrations = verifiedRegistrations;
 		this.cipher = cipher;
 		this.mapper = mapper;
+		this.sampleDemo = sampleDemo;
 		this.enabled = enabled;
 	}
 
@@ -43,6 +45,9 @@ public class SocialSignupRegistrationTransferService {
 		var registration = registrations.findById(session.getTokenHash()).orElseThrow(this::required);
 		if (registration.getCardVerifiedAt() == null || registration.getFrontPayload() == null) { throw required(); }
 		JsonNode front = mapper.readTree(cipher.decrypt(registration.getFrontPayload(), session.getTokenHash()));
+		if (front.has(RegistrationSampleDemo.PAYLOAD_KEY)) {
+			sampleDemo.requireActive(field(front, RegistrationSampleDemo.PAYLOAD_KEY));
+		}
 		SocialSignupRegistrationService.requireSupportedVisa(field(front, "visaCode"));
 		LocalDate expiry = registration.getStayExpiresOn();
 		LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));

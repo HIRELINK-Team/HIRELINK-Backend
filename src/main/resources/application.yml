@@ -80,6 +80,10 @@ business-registration:
     url: ${PADDLE_OCR_URL:http://localhost:8091/recognize}
 
 registration-verification:
+  sample-demo:
+    enabled: ${REGISTRATION_SAMPLE_DEMO_ENABLED:false}
+    front-sha256: ${REGISTRATION_SAMPLE_DEMO_FRONT_SHA256:15edbf04f44eea48aa4ae38ffe3cfe7ced51dc7af4052e7b46dbf089f102f69a}
+    back-sha256: ${REGISTRATION_SAMPLE_DEMO_BACK_SHA256:89d49e3562967ca36401f1400b2a3005a4d3d80f45629845e35af15aa25b1a51}
   enabled: ${REGISTRATION_VERIFICATION_ENABLED:false}
   encryption-key: ${REGISTRATION_ENCRYPTION_KEY:}
   paddle-url: ${REGISTRATION_PADDLE_URL:http://localhost:8091}

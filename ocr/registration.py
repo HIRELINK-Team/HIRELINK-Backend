@@ -134,4 +134,24 @@ def extract_back(pages):
         expiries.append(single(end for start, end in rows if start == latest_permission))
     expiry = single(expiries)
     serial = single(serials) if serials else None
-    return {"stayExpiresOn": expiry.isoformat(), "serialNumber": serial}
+    result = {"stayExpiresOn": expiry.isoformat(), "serialNumber": serial}
+    if rows:
+        result["permitDate"] = latest_permission.isoformat()
+    # Report dates belong to the address table, never to the stay-period table.
+    report_dates = []
+    in_address, in_reports = False, False
+    for line in lines:
+        if re.search(r"체\s*류\s*지|Address", line, re.I):
+            in_address = True
+        if in_address and re.search(r"신\s*고\s*일|Report\s*Date", line, re.I):
+            in_reports = True
+        if in_reports:
+            if re.search(r"유효|취업|민원|hikorea|일\s*련|Serial", line, re.I):
+                break
+            # A table row starts with its date; dates embedded in addresses are ignored.
+            match = DATE.match(line.strip())
+            if match:
+                report_dates.extend(dates(match.group()))
+    if report_dates:
+        result["reportDate"] = max(report_dates).isoformat()
+    return result

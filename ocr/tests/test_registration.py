@@ -72,7 +72,8 @@ class RegistrationExtractionTest(unittest.TestCase):
     def test_bullet_before_address_does_not_become_an_expiry_value(self):
         lines = ["일련번호 1-023-111-1111", "영주증유효기간:2033.04.01", "(Card Expires)",
                  "•체류지(Address)", "신고일 체류지", "2023.04.01 예시 주소"]
-        self.assertEqual(extract_back([lines]), {"stayExpiresOn": "2033-04-01", "serialNumber": "10231111111"})
+        self.assertEqual(extract_back([lines]), {"stayExpiresOn": "2033-04-01", "serialNumber": "10231111111",
+                                                 "reportDate": "2023-04-01"})
 
     def test_conflicting_labels_and_visa_codes_still_fail(self):
         for lines in [FRONT + ["국가 / 지역: KOREA"],
@@ -89,10 +90,19 @@ class RegistrationExtractionTest(unittest.TestCase):
                      "2023.04.01 테스트 주소", "2099.01.01 다른 주소"]
             with self.subTest(expiry=expiry):
                 self.assertEqual(extract_back([lines]), {"stayExpiresOn": "2033-04-01",
-                                                         "serialNumber": "10231111111"})
+                                                         "serialNumber": "10231111111", "reportDate": "2099-01-01"})
         lines = ["일련번호", "(Serial Number)", "1 - 023 - 111 - 1111", "영주증 유효기간",
                  "(Card Expires)", "2033.04.01", "체류지(Address)", "신고일 2023.04.01"]
         self.assertEqual(extract_back([lines])["serialNumber"], "10231111111")
+
+    def test_residence_card_back_returns_permission_and_address_report_dates(self):
+        lines = ["일련번호1-023-111-1111", "체류기간(Duration of Stay)", "허가일자 만료일자 확인",
+                 "2023.04.01 2025.04.01 서울", "·체류지(Address)", "신고일 체류지",
+                 "S 서울시 양천구 목동동로 158", "2023.04.01 양천로얄그린빌 1405동 1202호",
+                 "유효 및 취업가능 확인 www.hikorea.go.kr", "2029.01.01"]
+        self.assertEqual(extract_back([lines]), {
+            "stayExpiresOn": "2025-04-01", "serialNumber": "10231111111",
+            "permitDate": "2023-04-01", "reportDate": "2023-04-01"})
 
     def test_malformed_grouped_serial_and_conflicting_card_expiry_fail(self):
         for serial in ["1-023-111-111", "10-23-111-1111", "1-023-III-1111", "1-023-111-1111 123", ""]:
@@ -114,6 +124,8 @@ class RegistrationExtractionTest(unittest.TestCase):
         result = extract_back([["허가일자 만료일자", "2020.01.01 2028.01.01", "2026.01.01 2027.01.01",
                                 "체류지 변경", "2099.01.01", "일련번호: 00000000001"]])
         self.assertEqual(result["stayExpiresOn"], "2027-01-01")
+        self.assertEqual(result["permitDate"], "2026-01-01")
+        self.assertNotIn("reportDate", result)
 
     def test_ambiguous_missing_or_invalid_expiry_and_serial_fail_closed(self):
         for lines in [["발급일: 2027.01.01"], ["체류기간 만료일: 2027.02.30"],

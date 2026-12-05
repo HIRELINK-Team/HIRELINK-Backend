@@ -666,8 +666,8 @@ class SocialSignupRegistrationIntegrationTest extends PostgreSQLIntegrationTest 
 		assertThat(back.path("schema").path("$ref").asString()).endsWith("/RegistrationVerificationResponse");
 		JsonNode schema = resolve(document, back.path("schema"));
 		assertThat(schema.path("properties").propertyNames()).containsExactlyInAnyOrder(
-				"serialNumber", "stayExpiresOn", "cardVerified", "stayDocumentVerified", "requiresStayDocument", "signupExpiresAt");
-		assertThat(schema.path("required").size()).isEqualTo(6);
+				"serialNumber", "stayExpiresOn", "cardVerified", "stayDocumentVerified", "requiresStayDocument", "signupExpiresAt", "permitDate", "reportDate");
+		assertThat(schema.path("required").size()).isEqualTo(8);
 		JsonNode serial = schema.path("properties").path("serialNumber");
 		assertThat(serial.path("type").toString()).contains("string", "null");
 		assertThat(serial.path("minLength").asInt()).isEqualTo(11);
@@ -1146,7 +1146,9 @@ class SocialSignupRegistrationIntegrationTest extends PostgreSQLIntegrationTest 
 		assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(value -> assertThat(value).startsWith("application/json"));
 		JsonNode body = JSON.readTree(response.body());
 		assertThat(body.propertyNames()).containsExactlyInAnyOrder(
-				"serialNumber", "stayExpiresOn", "cardVerified", "stayDocumentVerified", "requiresStayDocument", "signupExpiresAt");
+				"serialNumber", "stayExpiresOn", "cardVerified", "stayDocumentVerified", "requiresStayDocument", "signupExpiresAt", "permitDate", "reportDate");
+		assertThat(body.path("permitDate").isNull()).isTrue();
+		assertThat(body.path("reportDate").isNull()).isTrue();
 		if (serial == null) {
 			assertThat(body.path("serialNumber").isNull()).isTrue();
 		} else {
