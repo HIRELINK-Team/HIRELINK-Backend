@@ -77,8 +77,16 @@ public class RecommendationCalculationService {
 	}
 
 	public Calculation calculate(Long studentProfileId) {
+		return calculate(studentProfileId, jobPostingRepository.findAllForRecommendation());
+	}
+
+	public Calculation calculateForRead(Long studentProfileId) {
+		return calculate(studentProfileId, jobPostingRepository.findAllForRecommendationRead());
+	}
+
+	private Calculation calculate(Long studentProfileId, List<JobPosting> jobPostings) {
 		RecommendationPreference preference = loadPreference(studentProfileId);
-		Map<Long, JobPosting> postings = jobPostingRepository.findAllForRecommendation().stream()
+		Map<Long, JobPosting> postings = jobPostings.stream()
 				.sorted(Comparator.comparing(JobPosting::getId))
 				.collect(Collectors.toMap(JobPosting::getId, Function.identity(), (first, second) -> first,
 						LinkedHashMap::new));

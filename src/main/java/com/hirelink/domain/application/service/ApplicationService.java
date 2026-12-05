@@ -141,6 +141,12 @@ public class ApplicationService {
 		Long jobPostingId = recommendation.getJobPosting().getId();
 		JobPosting jobPosting = jobPostingRepository.findByIdForUpdate(jobPostingId)
 				.orElseThrow(JobPostingNotFoundException::new);
+		UserAccount employer = userAccountRepository.findByIdForUpdate(
+				jobPosting.getWorkplace().getEmployerUser().getId())
+				.orElseThrow(JobPostingNotFoundException::new);
+		if (employer.isWithdrawn()) {
+			throw new JobPostingStateConflictException("탈퇴한 사업주의 채용공고에는 지원할 수 없습니다.");
+		}
 		LocalDate today = LocalDate.now(KOREA_ZONE);
 		validateApplicationDates(request.desiredStartDate(), jobPosting, today);
 		if (jobPosting.getStatus() != JobPostingStatus.RECRUITING

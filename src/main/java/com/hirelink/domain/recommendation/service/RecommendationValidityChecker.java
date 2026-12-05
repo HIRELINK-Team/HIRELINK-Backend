@@ -65,8 +65,13 @@ public class RecommendationValidityChecker {
 
 	public boolean isRefreshRequiredForRead(Long studentProfileId, RecommendationBatch batch,
 			List<Recommendation> storedRecommendations) {
+		boolean hasWithdrawnEmployerRecommendation = storedRecommendations.stream()
+				.anyMatch(recommendation -> recommendation.getJobPosting().getWorkplace()
+						.getEmployerUser().isWithdrawn());
 		return isRefreshRequiredForRead(batch, storedRecommendations,
-				calculationService.calculate(studentProfileId));
+				hasWithdrawnEmployerRecommendation
+						? calculationService.calculateForRead(studentProfileId)
+						: calculationService.calculate(studentProfileId));
 	}
 
 	public boolean hasPriorityChanged(RecommendationBatch batch,
