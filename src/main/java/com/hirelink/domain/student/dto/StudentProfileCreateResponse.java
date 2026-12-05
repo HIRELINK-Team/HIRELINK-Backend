@@ -33,5 +33,7 @@ public record StudentProfileCreateResponse(
 				allowableValues = {"BEGINNER", "INTERMEDIATE", "ADVANCED"},
 				example = "INTERMEDIATE",
 				requiredMode = Schema.RequiredMode.REQUIRED, nullable = false)
-		KoreanLevel koreanLevel) {
+		KoreanLevel koreanLevel,
+		@Schema(description = "프론트 기본 프로필 이미지 번호", minimum = "1", maximum = "37", example = "12", requiredMode = Schema.RequiredMode.REQUIRED, nullable = false)
+		Integer profileImageNumber) {
 }

@@ -3,6 +3,7 @@ package com.hirelink.domain.student.entity;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -76,6 +77,9 @@ public class StudentProfile {
 	@Column(name = "profile_image_key", length = 500)
 	private String profileImageKey;
 
+	@Column(name = "profile_image_number", nullable = false)
+	private Integer profileImageNumber;
+
 	@Column(name = "certification_prompt_dismissed_at")
 	private Instant certificationPromptDismissedAt;
 
@@ -110,6 +114,7 @@ public class StudentProfile {
 		this.nationality = nationality;
 		this.currentRegion = currentRegion;
 		this.koreanLevel = koreanLevel;
+		this.profileImageNumber = ThreadLocalRandom.current().nextInt(1, 38);
 	}
 
 	public Long getId() {
@@ -207,6 +212,10 @@ public class StudentProfile {
 
 	public String getProfileImageKey() {
 		return profileImageKey;
+	}
+
+	public Integer getProfileImageNumber() {
+		return profileImageNumber;
 	}
 
 	public void updateVerifiedRegistration(String nationality, String visaCode, LocalDate expiry) {

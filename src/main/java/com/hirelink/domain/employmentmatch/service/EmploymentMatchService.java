@@ -196,6 +196,7 @@ public class EmploymentMatchService {
 		String imageUrl = profile.getProfileImageKey() == null ? null
 				: storageClient.createSignedUrl(profile.getProfileImageKey());
 		return new EmploymentMatchListResponse.Student(stringValue(studentSnapshot, "name"), imageUrl,
+				profile.getProfileImageNumber(),
 				stringValue(studentSnapshot, "nationality"), stringValue(studentSnapshot, "visaCode"),
 				shortValue(studentSnapshot, "topikLevel"));
 	}
@@ -214,6 +215,7 @@ public class EmploymentMatchService {
 		String imageUrl = profile.getProfileImageKey() == null ? null
 				: storageClient.createSignedUrl(profile.getProfileImageKey());
 		return new EmploymentMatchDetailResponse.Student(stringValue(studentSnapshot, "name"), imageUrl,
+				profile.getProfileImageNumber(),
 				stringValue(studentSnapshot, "nationality"), stringValue(studentSnapshot, "visaCode"),
 				shortValue(studentSnapshot, "topikLevel"));
 	}
