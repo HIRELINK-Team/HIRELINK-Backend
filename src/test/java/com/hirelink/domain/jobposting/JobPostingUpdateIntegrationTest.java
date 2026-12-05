@@ -83,6 +83,7 @@ class JobPostingUpdateIntegrationTest extends PostgreSQLIntegrationTest {
 	void updatesOnlyProvidedDraftFieldsAndPreservesUnrelatedData() throws Exception {
 		jdbc.update("update job_posting set other_job_name = '기존 업종명', work_start_date = '2020-01-01' where id = ?", posting);
 		Map<String, Object> before = jdbc.queryForMap("select * from job_posting where id = ?", posting);
+		Integer defaultImageNumber = (Integer)before.get("default_image_number");
 		Map<String, Object> workplaceBefore = jdbc.queryForMap("select * from workplace where id = ?", workplace);
 		HttpResponse<String> response = patch(Map.of("jobRole", "영화관 매표·안내", "businessTypeId", 8));
 		assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
@@ -105,6 +106,7 @@ class JobPostingUpdateIntegrationTest extends PostgreSQLIntegrationTest {
 			}
 		}
 		assertThat(jdbc.queryForMap("select * from workplace where id = ?", workplace)).isEqualTo(workplaceBefore);
+		assertThat(after.get("default_image_number")).isEqualTo(defaultImageNumber);
 		assertThat(body.propertyNames()).doesNotContain("otherJobName", "createdAt", "closedAt", "businessRegistrationFileKey");
 	}
 
@@ -135,6 +137,8 @@ class JobPostingUpdateIntegrationTest extends PostgreSQLIntegrationTest {
 		JsonNode list = mapper.readTree(send("GET", "/api/employers/me/job-postings", accessToken, null).body());
 		assertThat(list.path("jobPostings").size()).isEqualTo(1);
 		assertThat(list.path("jobPostings").get(0).path("status").asString()).isEqualTo("RECRUITING");
+		assertThat(list.path("jobPostings").get(0).path("defaultImageNumber").asInt())
+				.isEqualTo(jdbc.queryForObject("select default_image_number from job_posting where id = ?", Integer.class, posting));
 		assertThat(jdbc.queryForObject("select closed_at from job_posting where id = ?", Instant.class, posting)).isNull();
 	}
 

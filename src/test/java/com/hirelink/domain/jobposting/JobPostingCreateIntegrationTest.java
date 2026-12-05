@@ -100,6 +100,7 @@ class JobPostingCreateIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(saved.get("updated_at")).isNotNull();
 		assertThat(saved.get("closed_at")).isNull();
 		assertThat(saved.get("other_job_name")).isNull();
+		assertThat((Integer)saved.get("default_image_number")).isBetween(1, 20);
 		assertThat(jdbc.queryForObject("select count(*) from job_posting_work_time where job_posting_id = ?", Integer.class, posting)).isEqualTo(5);
 		HttpResponse<String> detail = send("GET", "/api/job-postings/" + posting, accessToken, null);
 		assertThat(detail.statusCode()).isEqualTo(200);
@@ -112,6 +113,8 @@ class JobPostingCreateIntegrationTest extends PostgreSQLIntegrationTest {
 		JsonNode list = mapper.readTree(send("GET", "/api/employers/me/job-postings", accessToken, null).body());
 		assertThat(list.path("jobPostings").size()).isEqualTo(1);
 		assertThat(list.path("jobPostings").get(0).path("jobPostingId").asLong()).isEqualTo(posting);
+		assertThat(list.path("jobPostings").get(0).path("defaultImageNumber").asInt())
+				.isEqualTo(saved.get("default_image_number"));
 		assertThat(list.path("jobPostings").get(0).path("workTimes")).isEqualTo(body.path("workTimes"));
 		assertThat(jdbc.queryForMap("select * from workplace where id = ?", workplace)).isEqualTo(workplaceBefore);
 	}
