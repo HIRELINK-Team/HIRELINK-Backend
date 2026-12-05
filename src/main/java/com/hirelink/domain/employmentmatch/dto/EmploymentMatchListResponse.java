@@ -45,7 +45,7 @@ public record EmploymentMatchListResponse(
 			String name,
 			@Schema(description = "프로필 이미지 임시 URL. 이미지가 없으면 null", example = "https://example.invalid/profile/sample.png", nullable = true)
 			String profileImageUrl,
-			@Schema(description = "프론트 기본 프로필 이미지 번호", minimum = "1", maximum = "37", example = "12", requiredMode = Schema.RequiredMode.REQUIRED)
+			@Schema(description = "프론트 기본 프로필 이미지 번호", minimum = "1", maximum = "20", example = "12", requiredMode = Schema.RequiredMode.REQUIRED)
 			Integer profileImageNumber,
 			@Schema(description = "국적", example = "VIETNAM", requiredMode = Schema.RequiredMode.REQUIRED)
 			String nationality,
