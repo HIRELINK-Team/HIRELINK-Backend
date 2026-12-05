@@ -260,6 +260,20 @@ class ApplicationCreateIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
+	void rejectsApplicationForWithdrawnEmployerPosting() throws Exception {
+		long employer = createUser("EMPLOYER", "탈퇴 사업주");
+		long posting = createPosting(employer, "RECRUITING", LocalDate.now(KOREA_ZONE).plusDays(1),
+				LocalDate.now(KOREA_ZONE).plusDays(7));
+		long student = createStudent("지원자");
+		long recommendation = createRecommendation(student, posting, false);
+		jdbc.update("update user_account set withdrawn_at = now() where id = ?", employer);
+
+		assertError(create(token(student, "STUDENT"), recommendation, LocalDate.now(KOREA_ZONE).plusDays(1)),
+				409, "JOB_POSTING_STATE_CONFLICT");
+		assertThat(applicationCount()).isZero();
+	}
+
+	@Test
 	void rejectsPastDateAndDateBeforePostingStart() throws Exception {
 		long employer = createUser("EMPLOYER", "사업주");
 		long posting = createPosting(employer, "RECRUITING", LocalDate.now(KOREA_ZONE).plusDays(3),

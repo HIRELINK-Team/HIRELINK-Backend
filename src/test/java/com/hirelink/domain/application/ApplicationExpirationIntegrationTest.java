@@ -55,7 +55,7 @@ class ApplicationExpirationIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
-	void expiresOverdueResponsesAndKeepsFutureOrAlreadyEndedRowsUnchanged() {
+	void expiresOverdueResponsesForWithdrawnEmployerAndKeepsFutureOrAlreadyEndedRowsUnchanged() {
 		long employer = createUser("EMPLOYER");
 		long posting = createPosting(employer);
 		long employerExpiredStudent = createStudent();
@@ -74,10 +74,10 @@ class ApplicationExpirationIntegrationTest extends PostgreSQLIntegrationTest {
 		long alreadyEnded = createApplication(createStudent(), posting, "ENDED",
 				PROCESSING_TIME.minusSeconds(1000), "WITHDRAWN", originalEndedAt);
 		jdbc.update("""
-				update user_account set withdrawn_at = ?, withdrawal_requested_at = ? where id in (?, ?)
+				update user_account set withdrawn_at = ?, withdrawal_requested_at = ? where id in (?, ?, ?)
 				""", OffsetDateTime.ofInstant(PROCESSING_TIME.minus(Duration.ofDays(1)), ZoneOffset.UTC),
 				OffsetDateTime.ofInstant(PROCESSING_TIME.minus(Duration.ofDays(1)), ZoneOffset.UTC),
-				employerExpiredStudent, studentExpiredStudent);
+				employer, employerExpiredStudent, studentExpiredStudent);
 
 		scheduler.expireResponses();
 		scheduler.expireResponses();

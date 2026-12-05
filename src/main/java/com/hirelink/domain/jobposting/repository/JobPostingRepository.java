@@ -16,9 +16,18 @@ import com.hirelink.domain.jobposting.entity.JobPostingStatus;
 
 public interface JobPostingRepository extends JpaRepository<JobPosting, Long> {
 
-	@EntityGraph(attributePaths = {"workplace", "businessType"})
-	@Query("select posting from JobPosting posting")
+	@EntityGraph(attributePaths = {"workplace", "workplace.employerUser", "businessType"})
+	@Query("""
+			select posting from JobPosting posting
+			join posting.workplace workplace
+			join workplace.employerUser employer
+			where employer.withdrawnAt is null
+			""")
 	List<JobPosting> findAllForRecommendation();
+
+	@EntityGraph(attributePaths = {"workplace", "workplace.employerUser", "businessType"})
+	@Query("select posting from JobPosting posting")
+	List<JobPosting> findAllForRecommendationRead();
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select posting from JobPosting posting where posting.id = :id")
