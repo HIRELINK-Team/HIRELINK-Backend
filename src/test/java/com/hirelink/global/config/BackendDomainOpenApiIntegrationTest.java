@@ -381,6 +381,10 @@ class BackendDomainOpenApiIntegrationTest extends PostgreSQLIntegrationTest {
 			assertThat(converted.path("description").asString()).contains("4.345", "반올림");
 		}
 		JsonNode list = operation(document, "/api/employers/me/job-postings", "get");
+		JsonNode defaultImageNumber = schema(document, "JobPostingListResponseJobPostingSummary")
+				.path("properties").path("defaultImageNumber");
+		assertThat(defaultImageNumber.path("minimum").asInt()).isEqualTo(1);
+		assertThat(defaultImageNumber.path("maximum").asInt()).isEqualTo(20);
 		JsonNode status = parameter(list, "status").path("schema").path("enum");
 		assertThat(status.size()).isEqualTo(2);
 		assertThat(contains(status, "RECRUITING")).isTrue();

@@ -17,6 +17,8 @@ public record JobPostingListResponse(
 	public record JobPostingSummary(
 			@Schema(description = "채용공고 ID", example = "1", requiredMode = Schema.RequiredMode.REQUIRED, nullable = false)
 			Long jobPostingId,
+			@Schema(description = "프론트 기본 채용공고 이미지 번호", minimum = "1", maximum = "20", example = "12", requiredMode = Schema.RequiredMode.REQUIRED, nullable = false)
+			Integer defaultImageNumber,
 			@Schema(description = "사업장 ID", example = "1", requiredMode = Schema.RequiredMode.REQUIRED, nullable = false)
 			Long workplaceId,
 			@Schema(description = "사업장명. 빈 문자열·공백만 입력 불가", maxLength = 150, example = "예시카페", requiredMode = Schema.RequiredMode.REQUIRED, nullable = false)

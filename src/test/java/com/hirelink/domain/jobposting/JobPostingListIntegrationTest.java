@@ -92,7 +92,11 @@ class JobPostingListIntegrationTest extends PostgreSQLIntegrationTest {
 		JsonNode postings = root.path("jobPostings");
 		for (JsonNode posting : postings) {
 			assertThat(posting.propertyNames()).containsExactlyInAnyOrder("jobPostingId", "workplaceId", "workplaceName",
-					"jobRole", "wageType", "wageAmount", "status", "applicationDeadlineDate", "workTimes", "createdAt");
+					"defaultImageNumber", "jobRole", "wageType", "wageAmount", "status", "applicationDeadlineDate", "workTimes", "createdAt");
+			assertThat(posting.path("defaultImageNumber").asInt()).isBetween(1, 20);
+			assertThat(posting.path("defaultImageNumber").asInt()).isEqualTo(jdbc.queryForObject(
+					"select default_image_number from job_posting where id = ?", Integer.class,
+					posting.path("jobPostingId").asLong()));
 		}
 		assertThat(postings.get(0).path("workplaceId").asLong()).isEqualTo(secondWorkplace);
 		assertThat(postings.get(0).path("workplaceName").asString()).isEqualTo("두 번째 사업장");
@@ -117,6 +121,11 @@ class JobPostingListIntegrationTest extends PostgreSQLIntegrationTest {
 				"""));
 		assertThat(postingIds(get(token(userId, "EMPLOYER"), "?employerUserId=" + otherUserId)))
 				.containsExactly(second, third, first);
+		JsonNode repeated = mapper.readTree(get(token(userId, "EMPLOYER"), "").body()).path("jobPostings");
+		for (int index = 0; index < postings.size(); index++) {
+			assertThat(repeated.get(index).path("defaultImageNumber"))
+					.isEqualTo(postings.get(index).path("defaultImageNumber"));
+		}
 		assertThat(snapshot()).isEqualTo(before);
 	}
 

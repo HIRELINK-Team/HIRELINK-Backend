@@ -348,7 +348,7 @@ public class JobPostingService {
 	}
 
 	private JobPostingSummary toSummary(JobPosting posting, List<JobPostingWorkTime> workTimes) {
-		return new JobPostingSummary(posting.getId(), posting.getWorkplace().getId(), posting.getWorkplace().getWorkplaceName(),
+		return new JobPostingSummary(posting.getId(), posting.getDefaultImageNumber(), posting.getWorkplace().getId(), posting.getWorkplace().getWorkplaceName(),
 				posting.getJobRole(), posting.getWageType(), posting.getWageAmount(), posting.getStatus(),
 				posting.getApplicationDeadlineDate(), toWorkTimes(workTimes), posting.getCreatedAt());
 	}
