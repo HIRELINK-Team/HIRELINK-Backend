@@ -11,7 +11,7 @@
 
 ### OCR 항목명과 카드 표기
 
-- 전체 이미지의 글자를 PaddleOCR로 읽고 항목명을 기준으로 값을 추출한다. 고정 좌표나 특정 샘플 이미지에 대한 성공 처리는 사용하지 않는다.
+- 전체 이미지의 글자를 PaddleOCR로 읽고 항목명을 기준으로 값을 추출한다. 일반 가입은 고정 좌표나 특정 샘플 이미지에 대한 성공 처리를 사용하지 않는다. 운영자가 별도로 켠 [발표 시연 모드](../demo-registration-sample.md)는 지정된 원본 파일의 SHA-256이 일치할 때만 실제 OCR 결과 중 가입을 막는 값을 보정하고 APICK을 생략한다.
 - 국적 항목은 `국적`, `국적/지역`, `국가 / 지역`, `Nationality`, `Country/Region`을 지원한다. 항목명에 공백이 있거나 한·영 항목명이 같은 줄 또는 다음 줄에 병기된 경우도 처리한다.
 - 등록번호는 `외국인등록번호`, `등록번호`, `Registration No.`, `Registration Number` 항목의 13자리 값에서만 읽는다. 문서 다른 위치의 숫자로 대체하거나 오인식한 숫자를 임의로 고치지 않는다. OCR은 표기된 숫자를 전달하고, 가입·갱신 서비스는 기존 뒷자리 첫 숫자 5~8 조건을 계속 검사한다. 누락·마스킹·서로 다른 후보는 거절한다.
 - 체류자격은 `Status` 표기와 `유학(D-2)`, `영주(F-5)`처럼 설명 뒤 괄호 안의 코드도 읽는다. 여러 코드가 섞여 있거나 괄호가 닫히지 않은 값은 거절한다.
@@ -20,7 +20,7 @@
 - 일련번호는 기존 숫자 11자리와 `1-023-111-1111` 형태의 1-3-3-4자리 표기를 지원한다. 허용된 구분자와 공백을 제거하여 API에는 기존처럼 숫자 11자리로 전달한다. 다른 자리수·구분 형태·문자 혼입은 거절한다.
 - 앞면은 밝은 배경 무늬를 줄인 흑백 이미지로 먼저 판독하고, 필수 항목 추출에 실패하면 원본 색상으로 한 번 재시도한다. 두 시도는 같은 60초 처리 제한 안에서 실행한다. 앞·뒷면의 세로 보안 인쇄는 가로 항목과 합치지 않는다. 다른 종류의 서류 전처리는 변경하지 않는다.
 - 성명에 괄호로 병기된 한글 음역이 있으면 기본 이름을 사용한다. 서로 다른 기본 이름이 여러 개이면 계속 거절한다.
-- 요청·응답 필드는 변경하지 않는다. 날짜는 기존 `YYYY.MM.DD`, `YYYY-MM-DD`, `YYYY/MM/DD` 형식을 유지한다. `ocr/image_tests`의 가상 영주증 앞·뒷면을 실제 PaddleOCR 엔진으로 검사하는 별도 CI가 있다. 이 샘플의 통과가 모든 카드·촬영 상태의 정확도를 보장하지는 않는다.
+- 요청 형식은 유지하며, 뒷면 응답에 선택 추출 날짜 `permitDate`·`reportDate`를 추가한다. OCR이 읽는 날짜 표기는 기존 `YYYY.MM.DD`, `YYYY-MM-DD`, `YYYY/MM/DD` 형식을 유지한다. `ocr/image_tests`의 가상 영주증 앞·뒷면을 실제 PaddleOCR 엔진으로 검사하는 별도 CI가 있다. 이 샘플의 통과가 모든 카드·촬영 상태의 정확도를 보장하지는 않는다.
 
 ### 업로드 순서
 
@@ -54,18 +54,20 @@
 
 프론트는 확인용 원문을 화면 상태에서만 사용하고 화면 이탈·가입 인증 완료·세션 만료 시 정리해야 한다. 재촬영을 시작하거나 실패하면 이전 결과도 화면에서 제거한다. 브라우저 영구 저장소·분석 이벤트·콘솔 로그에 번호를 기록하지 않는다. 이는 프론트 연동 요구사항이며 이 백엔드 변경으로 프론트 구현·QA가 완료되는 것은 아니다.
 
-뒷면 · PDF 공통 응답은 `RegistrationVerificationResponse`이며 아래 6개 필드를 모두 반환한다. 기존 뒷면 응답에는 `serialNumber`·`stayDocumentVerified`가, 기존 PDF 응답에는 `serialNumber`·`cardVerified`·`requiresStayDocument`가 추가된다. 프론트는 두 API에 같은 응답 모델을 사용한다.
+뒷면 · PDF 공통 응답은 `RegistrationVerificationResponse`이며 아래 8개 필드를 모두 반환한다. `permitDate`·`reportDate`는 뒷면에서 추출하지 못했거나 PDF 응답인 경우 명시적 `null`이다. 프론트는 두 API에 같은 응답 모델을 사용한다.
 
 | 필드 | 의미 |
 | --- | --- |
 | `serialNumber` | 항상 카드 뒷면에서 읽은 11자리 문자열. 선행 0을 유지한다. 2011-01-01 이전 발급 카드에 일련번호가 없으면 명시적 `null` |
 | `stayExpiresOn` | 뒷면 응답은 카드의 최신 만료일, PDF 성공 응답은 PDF로 확인한 유효한 만료일 |
-| `cardVerified` | APICK 기재 정보 일치 확인 완료. 두 성공 응답에서 `true` |
+| `cardVerified` | 카드 확인 단계 완료. 일반 가입은 APICK 확인, 허용된 시연은 APICK 없이 완료하며 두 성공 응답에서 `true` |
 | `stayDocumentVerified` | 뒷면 응답은 `false`, PDF 성공 응답은 `true` |
 | `requiresStayDocument` | 카드 만료일이 한국 날짜 기준 지났으면 `true`. 카드 만료 당일 및 PDF 성공 응답은 `false` |
 | `signupExpiresAt` | 기존 가입 세션 만료 시각. 요청으로 연장하지 않음 |
+| `permitDate` | 카드 최신 체류기간 행의 허가일자. 미추출·PDF 응답은 `null` |
+| `reportDate` | 카드 체류지 표의 최신 신고일. 미추출·PDF 응답은 `null` |
 
-허가일자·신고일·외국인등록번호는 두 확인 응답에 넣지 않는다. `requiresStayDocument=true`인 뒷면 응답의 만료일은 아직 유효기간 확인을 완료하지 않은 카드 값이므로 PDF 결과로 교체해야 한다. PDF에서 일련번호를 추출하거나 클라이언트가 직접 전달하지 않는다.
+외국인등록번호는 두 확인 응답에 넣지 않는다. 허가일자·신고일은 실제 추출한 값만 반환하며, 누락된 날짜를 발급일자 등으로 대신 채우지 않는다. `requiresStayDocument=true`인 뒷면 응답의 만료일은 아직 유효기간 확인을 완료하지 않은 카드 값이므로 PDF 결과로 교체해야 한다. PDF에서 일련번호를 추출하거나 클라이언트가 직접 전달하지 않는다.
 
 카드만으로 확인한 뒷면 응답 예시:
 
@@ -76,7 +78,9 @@
   "stayDocumentVerified": false,
   "stayExpiresOn": "2026-11-20",
   "requiresStayDocument": false,
-  "signupExpiresAt": "2026-11-20T10:30:00Z"
+  "signupExpiresAt": "2026-11-20T10:30:00Z",
+  "permitDate": null,
+  "reportDate": null
 }
 ```
 
@@ -104,7 +108,9 @@
   "stayDocumentVerified": true,
   "stayExpiresOn": "2027-07-27",
   "requiresStayDocument": false,
-  "signupExpiresAt": "2026-11-20T10:30:00Z"
+  "signupExpiresAt": "2026-11-20T10:30:00Z",
+  "permitDate": null,
+  "reportDate": null
 }
 ```
 

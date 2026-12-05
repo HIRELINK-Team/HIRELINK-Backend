@@ -83,9 +83,10 @@ public class SocialSignupRegistrationService {
 			// Fixed-account demo remains separate from the opt-in sample-file mode.
 			boolean fixedDemo = TemporaryOnboardingDemoRegistry.eligible(session);
 			boolean sample = !fixedDemo && sampleDemo.matchesFront(bytes);
-			JsonNode result = fixedDemo || sample
+			JsonNode result = fixedDemo
 					? TemporaryRegistrationDemoData.front(mapper)
 					: ocr.recognize(bytes, file.getContentType(), true);
+			if (sample) { result = sampleDemo.correctFront(result); }
 			String name = text(result, "name");
 			String country = countryCode(text(result, "nationality"));
 			String visa = text(result, "visaCode");
@@ -123,8 +124,11 @@ public class SocialSignupRegistrationService {
 				sampleDemo.requireBack(text(front, RegistrationSampleDemo.PAYLOAD_KEY), bytes);
 			}
 			boolean demo = sample || TemporaryOnboardingDemoRegistry.eligible(session);
-			JsonNode result = demo ? TemporaryRegistrationDemoData.back(mapper)
+			JsonNode result = !sample && demo ? TemporaryRegistrationDemoData.back(mapper)
 					: ocr.recognize(bytes, file.getContentType(), false);
+			if (sample) { result = sampleDemo.correctBack(result); }
+			LocalDate permitDate = optionalDate(result, "permitDate");
+			LocalDate reportDate = optionalDate(result, "reportDate");
 			LocalDate expiry = date(result, "stayExpiresOn");
 			LocalDate issued = date(front, "issueDate");
 			JsonNode serial = result.path("serialNumber");
@@ -147,7 +151,7 @@ public class SocialSignupRegistrationService {
 				((ObjectNode) front).remove("registrationNumber");
 			}
 			registration.verify(cipher.encrypt(mapper.writeValueAsString(front), session.getTokenHash()), expiry, Instant.now());
-			return new RegistrationVerificationResponse(serialNumber, expiry, true, false, requiresPdf, session.getExpiresAt());
+			return new RegistrationVerificationResponse(serialNumber, expiry, true, false, requiresPdf, session.getExpiresAt(), permitDate, reportDate);
 		} finally {
 			Arrays.fill(bytes, (byte) 0);
 		}
@@ -195,6 +199,10 @@ public class SocialSignupRegistrationService {
 			registration.verifyDocument(cipher.encrypt(mapper.writeValueAsString(front), session.getTokenHash()), expiry, Instant.now());
 			return new RegistrationVerificationResponse(serialNumber, expiry, true, true, false, session.getExpiresAt());
 		} finally { Arrays.fill(bytes, (byte) 0); }
+	}
+
+	private static LocalDate optionalDate(JsonNode result, String field) {
+		return result.path(field).isMissingNode() || result.path(field).isNull() ? null : date(result, field);
 	}
 
 	private SocialAuthException backRequired() {

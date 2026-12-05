@@ -1,7 +1,11 @@
 package com.hirelink.domain.auth.service;
 
+import static com.hirelink.domain.auth.service.RegistrationDocumentSupport.*;
+
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HexFormat;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -9,6 +13,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import com.hirelink.global.exception.SocialAuthException;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Temporary presentation mode. Only exact, server-configured sample bytes qualify. */
 @Component
@@ -34,6 +41,29 @@ public class RegistrationSampleDemo {
 
 	public boolean matchesFront(byte[] bytes) {
 		return enabled && frontHash.equals(sha256(bytes));
+	}
+
+	// Called only after the original file hash matches. Missing OCR fields still fail.
+	JsonNode correctFront(JsonNode result) {
+		text(result, "name");
+		date(result, "issueDate");
+		String nationality = text(result, "nationality");
+		String visa = text(result, "visaCode");
+		String number = text(result, "registrationNumber");
+		ObjectNode corrected = ((ObjectNode) result).deepCopy();
+		if ("REPUBLIC OF UTOPIA".equalsIgnoreCase(nationality)) { corrected.put("nationality", "VN"); }
+		if ("D-8".equals(visa)) { corrected.put("visaCode", "D-2"); }
+		if ("1234561234567".equals(number)) { corrected.put("registrationNumber", "0001015000000"); }
+		return corrected;
+	}
+
+	JsonNode correctBack(JsonNode result) {
+		LocalDate expiry = date(result, "stayExpiresOn");
+		ObjectNode corrected = ((ObjectNode) result).deepCopy();
+		if (expiry.isBefore(LocalDate.now(ZoneId.of("Asia/Seoul")))) {
+			corrected.put("stayExpiresOn", "2027-12-31");
+		}
+		return corrected;
 	}
 
 	String sampleSet() { return frontHash + ":" + backHash; }

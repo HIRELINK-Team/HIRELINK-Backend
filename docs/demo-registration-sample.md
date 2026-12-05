@@ -1,46 +1,106 @@
-# 발표용 등록증 샘플 인증
+# 발표용 외국인등록증 샘플 인증
 
-일반 사이트에서 각자의 Google 또는 Kakao 계정으로 유학생 가입을 진행한다. 이메일을 미리 등록할 필요 없다. 서버의 샘플 시연 모드가 켜져 있고 지정된 앞면·뒷면 파일이 일치할 때만 OCR/APICK 대신 더미 결과를 사용한다. 실제 신분증 인증 성공을 의미하지 않는다.
+일반 사이트에서 각자의 Google 또는 Kakao 계정으로 유학생 가입을 진행한다. 이메일을 미리 등록할 필요 없다. 서버 설정이 켜져 있고 지정된 앞면·뒷면 원본 파일의 SHA-256이 일치할 때만 시연 예외를 적용한다. **실제 OCR을 수행한 다음 온보딩을 막는 값만 보정하고 APICK 확인을 생략한다.** 실제 신분증 인증 성공을 의미하지 않는다.
 
-## 운영 설정
+## 원본과 화면에 표시할 값
 
-`/etc/hirelink/backend.env`에 `REGISTRATION_SAMPLE_DEMO_ENABLED=true`를 설정하고 백엔드 컨테이너를 재생성한다. 배포 코드에 설정이 포함되어 있어야 하며 단순 재시작만으로 변경된 환경변수가 반영되지는 않는다. 기존 `SOCIAL_LOGIN_ENABLED`, `REGISTRATION_VERIFICATION_ENABLED`, 등록증 암호화 설정도 필요하다.
+이전 영주증 대신 아래 외국인등록증 두 원본을 사용한다. 파일명은 판정에 사용하지 않으며 원본은 저장소에 포함하지 않는다.
 
-기본값은 `false`다. 발표가 끝나면 `false`로 바꾸고 컨테이너를 재생성한다. 중간 가입 세션의 샘플 인증은 모드가 꺼지거나 샘플 해시가 바뀌면 뒷면 제출 및 전화번호 인증 요청·확인에서 거절한다. 이미 생성된 계정은 자동 삭제하지 않는다.
-
-기본 샘플은 아래 두 원본이다. 파일명은 판정에 사용하지 않는다. 원본 파일은 저장소에 포함하지 않는다.
-
-| 구분 | 배포할 원본 파일 | SHA-256 |
+| 구분 | 파일명 | SHA-256 |
 | --- | --- | --- |
-| 앞면 | `KakaoTalk_20261130_204425272_01.webp` | `2b1c00b0abffb92c6df59b396bcce1b13f3d5b4464e21e3b38476cb6f08892d2` |
-| 뒷면 | `KakaoTalk_20261130_204425272.jpg` | `3c2786e72dada838e40399a96c95361d475c00c79d2cec38f37870649ce4d8b7` |
+| 앞면 | 외국인등록증 앞면.jpg | `15edbf04f44eea48aa4ae38ffe3cfe7ced51dc7af4052e7b46dbf089f102f69a` |
+| 뒷면 | 외국인등록증 뒷면.jpg | `89d49e3562967ca36401f1400b2a3005a4d3d80f45629845e35af15aa25b1a51` |
 
-샘플 교체 시 `REGISTRATION_SAMPLE_DEMO_FRONT_SHA256`, `REGISTRATION_SAMPLE_DEMO_BACK_SHA256`으로 각각 덮어쓴다. 활성화 상태에서 해시가 비어 있거나 64자리 16진수가 아니거나 앞뒤 해시가 같으면 서버가 시작되지 않는다.
+| 항목 | 원본에서 읽힌 값 | 시연 응답 |
+| --- | --- | --- |
+| 이름 | HONG SAMPLE | HONG SAMPLE 유지 |
+| 국적 | REPUBLIC OF UTOPIA | VN (화면에는 베트남) |
+| 체류자격 | D-8 | D-2 |
+| 등록번호 | 1234561234567 | 000101-5000000 (표시용 더미) |
+| 발급일 | 2023-04-01 | 그대로 유지 |
+| 허가일 | 2023-04-01 | 그대로 유지 |
+| 만료일 | 2025-04-01 | 2027-12-31 |
+| 신고일 | 2023-04-01 | 그대로 유지 |
+| 일련번호 | 1-023-111-1111 | 10231111111 (숫자 정규화) |
+
+국적·체류자격·등록번호는 위 샘플 값일 때만 바꾼다. 만료일은 한국 기준 오늘보다 과거일 때 보정한다. 이름과 발급일·허가일·신고일·일련번호는 OCR 값이다. OCR 실패나 필수 값 누락을 더미 값으로 덮어 성공시키지 않는다.
 
 ## 가입 흐름과 프론트 연결
 
-1. 기존 Google/Kakao 로그인에서 `role=STUDENT`로 시작하고 약관에 동의한다.
-2. 앞면 업로드 화면을 그대로 보여준다. 선택한 원본 `File`을 `FormData`의 `registrationFile`에 넣어 `POST /api/auth/social/registration/front`로 전송한다. 가입 쿠키와 기존 CSRF 처리는 유지한다.
-3. 앞면이 샘플과 일치하면 서버 응답을 정보 확인 화면에 표시한다. 이름 `NGUYEN MINH AN`, 국적 `VN`, 체류자격 `D-2`, 표시용 번호 `000101-5000000`, 발급일 `2024-01-01`이다. 이미지에 적힌 F-5·UTOPIA 등을 사용하는 것이 아니다.
-4. 같은 가입 세션에서 지정된 뒷면 원본을 `POST /api/auth/social/registration/back`의 `registrationFile`로 보낸다. 일련번호 `00000000001`, 만료일 `2027-12-31`, `cardVerified=true`, `stayDocumentVerified=false`, `requiresStayDocument=false`를 반환한다. 공통 뒷면 응답에는 허가일자·신고일이 없다.
-5. 기존 전화번호 인증을 진행한다. 올바른 인증번호 확인 후 계정이 생성된다. 이름·국적·D-2·만료일은 기존 가입 처리로 전달된다. 이후 프로필·학업·구직조건 등 나머지 온보딩을 완료한다. 재학·성적·TOPIK 서류는 이 예외 대상이 아니다.
+1. 기존 Google/Kakao 로그인에서 `role=STUDENT`로 시작하고 필수 약관에 동의한다.
+2. 앞면 업로드 화면을 보여준다. 선택한 원본 `File`을 `FormData`의 `registrationFile`에 넣어 `POST /api/auth/social/registration/front`로 전송한다. 가입 쿠키와 기존 CSRF 처리는 유지한다.
+3. 서버가 파일 해시를 확인하고 실제 OCR을 수행한다. 승인 샘플이면 위 표의 앞면 값만 보정한다. 프론트는 응답의 `name`, `nationalityCode`, `visaCode`, `registrationNumber`, `issueDate`를 표시한다.
+4. 같은 가입 세션에서 지정 뒷면을 `POST /api/auth/social/registration/back`의 `registrationFile`로 보낸다. 서버는 해시 확인 → 실제 OCR → 지난 만료일 보정 → 시연 인증 완료 순서로 처리한다.
+5. 뒷면 확인 화면에는 `permitDate`(허가일), `stayExpiresOn`(만료일), `reportDate`(신고일), `serialNumber`(일련번호)를 표시한다. `permitDate`, `reportDate`는 일반 서류에 없으면 `null`이므로 없는 날짜를 만들어 표시하지 않는다. PDF 연장 확인 응답도 두 날짜는 `null`이다.
+6. 샘플 성공 시 `cardVerified=true`, `stayDocumentVerified=false`, `requiresStayDocument=false`다. 기존 전화번호 인증을 완료해야 계정이 생성된다. 이후 프로필·학업·구직조건 등 나머지 온보딩을 진행한다. 재학·성적·TOPIK 서류는 이 예외 대상이 아니다.
 
-프론트에서 이메일을 비교하거나 더미 값을 하드코딩하거나 시연 API로 우회할 필요 없다. 이미 위 일반 업로드 API를 사용한다면 호출 경로는 동일하다. 단, canvas 변환·압축·크기 변경·WEBP→JPG 변환 없이 원본 바이트를 전송해야 한다. 사진을 다시 찍은 파일이나 메신저에서 재압축된 파일은 동일 샘플이 아니다. 이름을 바꾸기만 한 파일은 허용된다.
+뒷면 샘플 응답의 주요 필드:
+
+```json
+{
+  "cardVerified": true,
+  "stayDocumentVerified": false,
+  "stayExpiresOn": "2027-12-31",
+  "requiresStayDocument": false,
+  "serialNumber": "10231111111",
+  "permitDate": "2023-04-01",
+  "reportDate": "2023-04-01"
+}
+```
+
+프론트에서 이메일 비교나 더미 값 하드코딩, 전용 시연 API로 우회할 필요 없다. **canvas 변환·압축·크기 변경 없이 원본 파일을 전송**해야 한다. 다시 촬영하거나 메신저가 재압축한 파일은 해시가 달라진다. 파일명만 바꾸는 것은 무관하다. JPG·PNG·WEBP, 최대 5MB 제한은 유지한다.
+
+## 운영 서버 적용
+
+먼저 이 변경이 포함된 **백엔드와 OCR 이미지를 모두 배포**한다. 백엔드만 바꾸면 새 허가일·신고일 추출이 반영되지 않는다. 아래는 배포 이후 환경변수 적용 절차이며, 문서 작성만으로 운영 서버에 적용되지는 않는다.
+
+기존 `SOCIAL_LOGIN_ENABLED=true`, `REGISTRATION_VERIFICATION_ENABLED=true`, 유효한 `REGISTRATION_ENCRYPTION_KEY`가 필요하다. 기존 암호화 키를 새 키로 교체하지 않는다.
+
+SSM에서:
+
+```sh
+sudo nano /etc/hirelink/backend.env
+```
+
+다음 세 줄을 추가하거나 기존 값을 수정한다. 중복 줄을 만들지 않는다.
+
+```ini
+REGISTRATION_SAMPLE_DEMO_ENABLED=true
+REGISTRATION_SAMPLE_DEMO_FRONT_SHA256=15edbf04f44eea48aa4ae38ffe3cfe7ced51dc7af4052e7b46dbf089f102f69a
+REGISTRATION_SAMPLE_DEMO_BACK_SHA256=89d49e3562967ca36401f1400b2a3005a4d3d80f45629845e35af15aa25b1a51
+```
+
+nano 저장은 Ctrl+O → Enter, 종료는 Ctrl+X다. 백엔드 환경변수를 적용한다. 이 명령만으로 새 이미지 버전이 배포되는 것은 아니다.
+
+```sh
+sudo docker compose --env-file /etc/hirelink/deploy.env -f /home/ubuntu/HIRELINK-Backend/compose.deploy.yaml up -d --no-deps --force-recreate backend
+sudo docker ps --format 'table {{.Names}}	{{.Status}}	{{.Image}}'
+sudo docker exec hirelink-backend-1 printenv REGISTRATION_SAMPLE_DEMO_ENABLED REGISTRATION_SAMPLE_DEMO_FRONT_SHA256 REGISTRATION_SAMPLE_DEMO_BACK_SHA256
+```
+
+`healthy` 및 위 세 값 반영을 확인한 후, 지정 계정이 아닌 발표자 Google/Kakao 계정에서 신규 가입을 시작하고 원본 앞뒤 파일을 올린다. 화면 값이 표와 같은지 확인하고 전화번호 인증까지 진행한다. 설정 전체나 비밀키를 출력할 필요 없다.
+
+발표 종료 후 `REGISTRATION_SAMPLE_DEMO_ENABLED=false`로 변경하고 같은 컨테이너 재생성 명령을 실행한다. 기본값도 false다. 활성화 시 해시가 비어 있거나 64자리 16진수가 아니거나 앞뒤 해시가 같으면 서버가 시작되지 않는다.
 
 ## 실패·일반 사용자 처리
 
 | 조건 | 처리 |
 | --- | --- |
-| 모드 OFF 또는 다른 앞면 파일 | 기존 OCR·체류자격·국적·등록번호 검증 |
-| 샘플 앞면 뒤에 다른 뒷면 | 422 `REGISTRATION_SAMPLE_MISMATCH`; 지정 뒷면 재업로드, 일반 등록증으로 바꾸려면 앞면부터 |
-| 앞면 없이 뒷면, 다른 가입 세션에서 뒷면 | 기존 409 `REGISTRATION_FRONT_REQUIRED` |
+| 모드 OFF 또는 다른 앞면 파일 | 기존 OCR·체류자격·국적·등록번호·APICK 검증 |
+| 샘플 앞면 뒤에 다른 뒷면 | 422 `REGISTRATION_SAMPLE_MISMATCH`; 지정 뒷면 재업로드 |
+| 앞면 없이 뒷면, 다른 가입 세션의 뒷면 | 409 `REGISTRATION_FRONT_REQUIRED` |
 | 샘플 처리 중 모드 OFF 또는 해시 변경 | 503 `REGISTRATION_SAMPLE_DEMO_UNAVAILABLE`; 앞면부터 재진행 |
-| 필수 약관 미동의·쿠키 만료·CSRF 오류·지원하지 않는 파일·5MB 초과 | 기존 거절 유지 |
+| 실제 OCR 실패 또는 필수 정보 누락 | 기존 오류 반환, 임의 성공 처리 없음 |
+| 필수 약관·쿠키·CSRF·파일 형식·용량 문제 | 기존 거절 유지 |
 
-SHA-256은 파일 내용의 일치 여부만 확인한다. 시연 모드가 켜진 동안 샘플을 가진 임의의 신규 Google/Kakao 유학생 가입자에게 적용된다. 회원가입 후 데이터 초기화·시연 데이터 생성 기능은 변경하지 않는다.
+SHA-256은 파일 내용의 일치 여부만 확인한다. 모드가 켜진 동안 원본을 가진 신규 Google/Kakao 유학생 가입자에게 적용된다. 꺼도 이미 생성된 계정은 자동 삭제하지 않는다.
 
-기존 `hirelink04@gmail.com` 전용 임시 시연 기능은 독립적으로 유지된다. 해당 계정은 기존처럼 정상 형식의 임의 이미지 업로드에 더미 값을 받으며, 새 플래그를 끄는 것으로 기존 계정 예외까지 종료되지는 않는다. 새 기능 제거 시 `RegistrationSampleDemo`, 서비스 연결부·설정·문서·테스트를 함께 제거한다. DB 변경은 없다.
+기존 `hirelink04@gmail.com` 전용 임시 시연 기능은 독립적으로 유지된다. 해당 계정은 기존처럼 정상 형식의 임의 이미지 업로드에 고정 더미 값을 받는다. 새 플래그를 끄는 것으로 기존 이메일 예외까지 종료되지는 않는다. 새 기능 제거 시 `RegistrationSampleDemo`, 서비스 연결부·설정·문서·테스트를 함께 제거한다. DB 변경은 없다.
+
+온보딩 이후 `hirelink04@gmail.com`과 `re.fit303@gmail.com`의 QA 데이터 생성·정리는 별도 QA kit의 기존 절차를 사용한다. 이 변경은 계정 또는 더미 데이터를 삭제·생성하지 않는다.
 
 ## 검증
 
-실제 샘플은 로컬에서 해시만 계산했다. CI에는 개인 문서·원본 이미지 없이 합성 바이트로 해시 일치, 앞뒤 세션 연결, 일반 OCR 경로, 모드 종료, 전화번호 인증 및 Google/Kakao 가입을 검증한다.
+최종 앞뒤 원본을 로컬의 기존 PaddleOCR 모델로 실제 인식했다. 앞면은 약 3.8초, 뒷면은 약 11.9초였고 위 표의 원본 값이 모두 추출됐다. 운영 서버 처리 시간을 보장하는 측정은 아니다. 원본과 개인 문서는 GitHub/CI 또는 외부 OCR에 전송하지 않았다.
+
+CI는 합성 바이트·텍스트와 OCR 클라이언트 대역으로 해시 판정, Google/Kakao 가입, 실제 OCR 호출 여부, 네 값 보정, 오류 시 성공 처리 금지, 기존 일반 인증 경로, 세션·약관·전화번호 인증 및 OpenAPI 계약을 검증한다. 실제 샘플 OCR 결과와 CI 검증은 서로 구분한다.

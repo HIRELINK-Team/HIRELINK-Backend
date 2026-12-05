@@ -27,6 +27,7 @@ final class TemporaryRegistrationDemoData {
 
     static ObjectNode back(ObjectMapper mapper) {
         return mapper.createObjectNode().put("serialNumber", DEMO_SERIAL)
-                .put("stayExpiresOn", DEMO_STAY_EXPIRES_ON.toString());
+                .put("stayExpiresOn", DEMO_STAY_EXPIRES_ON.toString())
+                .put("permitDate", DEMO_PERMIT_DATE.toString()).put("reportDate", DEMO_ISSUE_DATE.toString());
     }
 }
