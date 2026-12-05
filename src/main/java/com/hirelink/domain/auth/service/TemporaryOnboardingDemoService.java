@@ -1,7 +1,7 @@
 package com.hirelink.domain.auth.service;
 
 import java.time.Instant;
-import java.time.LocalDate;
+import static com.hirelink.domain.auth.service.TemporaryRegistrationDemoData.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.hirelink.domain.auth.dto.TemporaryRegistrationDemoResponse;
@@ -11,12 +11,6 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class TemporaryOnboardingDemoService {
-    private static final String DEMO_NAME = "NGUYEN MINH AN";
-    private static final String DEMO_NATIONALITY = "VN";
-    private static final String DEMO_VISA = "D-2";
-    private static final LocalDate DEMO_ISSUE_DATE = LocalDate.of(2024, 1, 1);
-    private static final LocalDate DEMO_PERMIT_DATE = LocalDate.of(2027, 12, 1);
-    private static final LocalDate DEMO_STAY_EXPIRES_ON = LocalDate.of(2027, 12, 31);
     private final SocialAuthService auth;
     private final SocialSignupRegistrationService registration;
     private final TemporaryOnboardingDemoRegistry demo;
@@ -53,8 +47,8 @@ public class TemporaryOnboardingDemoService {
                     DEMO_STAY_EXPIRES_ON, verifiedAt);
             registrations.saveAndFlush(data);
         }
-        return new TemporaryRegistrationDemoResponse("00000000001", data.getStayExpiresOn(),
+        return new TemporaryRegistrationDemoResponse(DEMO_SERIAL, data.getStayExpiresOn(),
                 true, false, false, session.getExpiresAt(), DEMO_ISSUE_DATE, DEMO_PERMIT_DATE, DEMO_ISSUE_DATE,
-                DEMO_NAME, DEMO_NATIONALITY, DEMO_VISA, "000101-5000000");
+                DEMO_NAME, DEMO_NATIONALITY, DEMO_VISA, DEMO_DISPLAY_NUMBER);
     }
 }
