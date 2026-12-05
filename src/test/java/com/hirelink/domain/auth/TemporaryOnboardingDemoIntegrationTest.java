@@ -184,7 +184,7 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(properties.path("nationalityCode").path("example").asString()).isEqualTo("VN");
         assertThat(properties.path("visaCode").path("example").asString()).isEqualTo("D-2");
         assertThat(properties.path("registrationNumber").path("example").asString()).isEqualTo("000101-5000000");
-        assertThat(doc.path("components").path("schemas").path("RegistrationVerificationResponse").path("properties").has("permitDate")).isFalse();
+        assertThat(doc.path("components").path("schemas").path("RegistrationVerificationResponse").path("properties").has("permitDate")).isTrue();
     }
 
     @Test void employerDemoRequestsOfflineConsentWithoutChangingNormalEmployerLogin() throws Exception {
@@ -314,6 +314,8 @@ class TemporaryOnboardingDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
         var result=JSON.readTree(back.body());
         assertThat(result.path("serialNumber").asString()).isEqualTo("00000000001");
+        assertThat(result.path("permitDate").asString()).isEqualTo("2027-12-01");
+        assertThat(result.path("reportDate").asString()).isEqualTo("2024-01-01");
         assertThat(result.path("stayExpiresOn").asString()).isEqualTo("2027-12-31");
         assertThat(result.path("cardVerified").asBoolean()).isTrue();
         assertThat(result.path("requiresStayDocument").asBoolean()).isFalse();

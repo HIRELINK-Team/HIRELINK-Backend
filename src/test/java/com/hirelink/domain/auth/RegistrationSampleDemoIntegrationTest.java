@@ -117,20 +117,23 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
     @EnumSource(value = AuthProvider.class, names = {"GOOGLE", "KAKAO"})
     void arbitrarySocialPresentersMustUploadBothSamplesAndVerifyPhone(AuthProvider provider) throws Exception {
         setSession(provider, MemberRole.STUDENT, "presenter-" + provider);
+        sampleOcr();
         agree();
         HttpResponse<String> front = upload("front", PNG);
         assertThat(front.statusCode()).as(front.body()).isEqualTo(200);
         JsonNode result = JSON.readTree(front.body());
-        assertThat(result.path("name").asString()).isEqualTo("NGUYEN MINH AN");
+        assertThat(result.path("name").asString()).isEqualTo("HONG SAMPLE");
         assertThat(result.path("nationalityCode").asString()).isEqualTo("VN");
         assertThat(result.path("visaCode").asString()).isEqualTo("D-2");
         assertThat(result.path("registrationNumber").asString()).isEqualTo(DISPLAY_NUMBER);
-        assertThat(result.path("issueDate").asString()).isEqualTo("2024-01-01");
+        assertThat(result.path("issueDate").asString()).isEqualTo("2023-04-01");
         assertError(phoneRequest(), 409, "REGISTRATION_VERIFICATION_REQUIRED");
         HttpResponse<String> back = upload("back", BACK);
         assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
         JsonNode verified = JSON.readTree(back.body());
-        assertThat(verified.path("serialNumber").asString()).isEqualTo(SERIAL);
+        assertThat(verified.path("serialNumber").asString()).isEqualTo("10231111111");
+        assertThat(verified.path("permitDate").asString()).isEqualTo("2023-04-01");
+        assertThat(verified.path("reportDate").asString()).isEqualTo("2023-04-01");
         assertThat(verified.path("stayExpiresOn").asString()).isEqualTo("2027-12-31");
         assertThat(verified.path("cardVerified").asBoolean()).isTrue();
         assertThat(verified.path("requiresStayDocument").asBoolean()).isFalse();
@@ -139,10 +142,12 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
         HttpResponse<String> confirmed = phoneConfirm(code);
         assertThat(confirmed.statusCode()).as(confirmed.body()).isEqualTo(201);
         assertThat(users.count()).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select name from user_account", String.class)).isEqualTo("NGUYEN MINH AN");
+        assertThat(jdbc.queryForObject("select name from user_account", String.class)).isEqualTo("HONG SAMPLE");
         assertThat(jdbc.queryForObject("select count(*) from student_registration_verification", Long.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from student_profile", Long.class)).isZero();
-        verifyNoInteractions(ocr, apick);
+        verify(ocr).recognize(any(), anyString(), eq(true));
+        verify(ocr).recognize(any(), anyString(), eq(false));
+        verifyNoInteractions(apick);
     }
 
     @Test
@@ -152,7 +157,8 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertError(upload("back", PNG), 422, "REGISTRATION_SAMPLE_MISMATCH");
         assertError(phoneRequest(), 409, "REGISTRATION_VERIFICATION_REQUIRED");
         assertThat(upload("back", BACK).statusCode()).isEqualTo(200);
-        verifyNoInteractions(ocr, apick, smsSender);
+        verify(ocr).recognize(any(), anyString(), eq(true));
+        verifyNoInteractions(apick, smsSender);
     }
 
     @Test
@@ -166,7 +172,8 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertError(upload("back", BACK), 409, "REGISTRATION_FRONT_REQUIRED");
         setSession(AuthProvider.GOOGLE, MemberRole.EMPLOYER, "employer");
         assertThat(upload("front", PNG).statusCode()).isEqualTo(403);
-        verifyNoInteractions(ocr, apick, smsSender);
+        verify(ocr).recognize(any(), anyString(), eq(true));
+        verifyNoInteractions(apick, smsSender);
     }
 
     @Test
@@ -203,7 +210,8 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(upload("front", PNG).statusCode()).isEqualTo(200);
         ReflectionTestUtils.setField(sampleDemo, "enabled", false);
         assertError(upload("back", BACK), 503, "REGISTRATION_SAMPLE_DEMO_UNAVAILABLE");
-        verifyNoInteractions(ocr, apick, smsSender);
+        verify(ocr).recognize(any(), anyString(), eq(true));
+        verifyNoInteractions(apick, smsSender);
     }
 
     @Test
@@ -228,6 +236,51 @@ class RegistrationSampleDemoIntegrationTest extends PostgreSQLIntegrationTest {
         assertThat(back.path("responses").path("503").toString()).contains("REGISTRATION_SAMPLE_DEMO_UNAVAILABLE");
         assertThat(paths.path("/api/auth/social/phone-verifications/verify").path("post").path("responses").path("503").toString())
             .contains("REGISTRATION_SAMPLE_DEMO_UNAVAILABLE");
+    }
+
+    @Test
+    void sampleOcrFailureDoesNotFallBackToFixtureOrVerifyAccount() throws Exception {
+        agree();
+        when(ocr.recognize(any(), anyString(), eq(true))).thenThrow(
+            new com.hirelink.global.exception.SocialAuthException(org.springframework.http.HttpStatus.BAD_GATEWAY,
+                "REGISTRATION_OCR_FAILED", "등록증 인식 서비스를 이용할 수 없습니다."));
+        assertError(upload("front", PNG), 502, "REGISTRATION_OCR_FAILED");
+        assertError(phoneRequest(), 409, "REGISTRATION_VERIFICATION_REQUIRED");
+        assertThat(users.count()).isZero();
+        verifyNoInteractions(apick, smsSender);
+    }
+
+    @Test
+    void sampleMissingFieldsAreNotInvented() throws Exception {
+        agree();
+        when(ocr.recognize(any(), anyString(), eq(true))).thenReturn(JSON.createObjectNode());
+        assertError(upload("front", PNG), 422, "UNREADABLE_REGISTRATION");
+        assertThat(users.count()).isZero();
+        verifyNoInteractions(apick, smsSender);
+    }
+
+    @Test
+    void samplePreservesValidOcrValuesAndOptionalMissingDates() throws Exception {
+        agree();
+        assertThat(upload("front", PNG).statusCode()).isEqualTo(200);
+        HttpResponse<String> back = upload("back", BACK);
+        assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
+        JsonNode result = JSON.readTree(back.body());
+        assertThat(result.path("stayExpiresOn").asString()).isEqualTo(today.toString());
+        assertThat(result.path("permitDate").isNull()).isTrue();
+        assertThat(result.path("reportDate").isNull()).isTrue();
+        verifyNoInteractions(apick);
+    }
+
+    private void sampleOcr() {
+        when(ocr.recognize(any(), anyString(), eq(true))).thenAnswer(invocation -> JSON.readTree("""
+            {"name":"HONG SAMPLE","nationality":"REPUBLIC OF UTOPIA","visaCode":"D-8",
+             "registrationNumber":"1234561234567","issueDate":"2023-04-01"}
+            """));
+        when(ocr.recognize(any(), anyString(), eq(false))).thenAnswer(invocation -> JSON.readTree("""
+            {"serialNumber":"10231111111","stayExpiresOn":"2025-04-01",
+             "permitDate":"2023-04-01","reportDate":"2023-04-01"}
+            """));
     }
 
     private static String digest(byte[] bytes) {
