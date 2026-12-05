@@ -82,7 +82,7 @@ class StudentProfileIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(response.statusCode()).isEqualTo(201);
 		assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
 		JsonNode body = mapper.readTree(response.body());
-		assertThat(body.size()).isEqualTo(7);
+		assertThat(body.size()).isEqualTo(8);
 		assertThat(body.path("studentId").asLong()).isEqualTo(userId);
 		assertThat(body.path("name").asString()).isEqualTo(request.get("name"));
 		assertThat(body.path("phoneNumber").asString()).isEqualTo("010-0000-0001");
@@ -90,11 +90,13 @@ class StudentProfileIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(body.path("nationality").asString()).isEqualTo("VN");
 		assertThat(body.path("currentRegion").asString()).isEqualTo(request.get("currentRegion"));
 		assertThat(body.path("koreanLevel").asString()).isEqualTo(koreanLevel);
+		assertThat(body.path("profileImageNumber").asInt()).isBetween(1, 37);
 		assertThat(jdbc.queryForObject("select name from user_account where id = ?", String.class, userId))
 				.isEqualTo(request.get("name"));
 
 		Map<String, Object> stored = jdbc.queryForMap("select * from student_profile where id = ?", userId);
-		assertThat(stored).hasSize(21);
+		assertThat(stored).hasSize(22);
+		assertThat(stored.get("profile_image_number")).isEqualTo(body.path("profileImageNumber").asInt());
 		assertThat(stored).containsEntry("retained_data_purged_at", null);
 		assertThat(stored).containsEntry("working_conditions", null);
 		assertThat(stored).containsEntry("previous_semester_gpa", null);

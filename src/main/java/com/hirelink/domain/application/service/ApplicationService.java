@@ -258,7 +258,7 @@ public class ApplicationService {
 		return new EmployerApplicationDetailResponse(application.getId(), application.getJobPosting().getId(),
 				application.getStatus(), studentDataMasked,
 				studentDataMasked ? null : application.getDesiredStartDate(), application.getAppliedAt(),
-				employerResponseDeadline(application), studentDataMasked ? null : employerApplicant(student),
+				employerResponseDeadline(application), studentDataMasked ? null : employerApplicant(application, student),
 				new EmployerApplicationDetailResponse.JobRequirements(workTimes(posting),
 						integerValue(posting, "wageAmount"), stringValue(posting, "requiredKoreanLevel")),
 				studentDataMasked ? null : matchResult(student, posting, recommendation));
@@ -321,8 +321,10 @@ public class ApplicationService {
 				applications.stream().map(this::studentApplicationItem).toList());
 	}
 
-	private EmployerApplicationDetailResponse.Applicant employerApplicant(Map<String, Object> student) {
+	private EmployerApplicationDetailResponse.Applicant employerApplicant(Application application,
+			Map<String, Object> student) {
 		return new EmployerApplicationDetailResponse.Applicant(stringValue(student, "name"), profileImageUrl(student),
+				application.getStudentProfile().getProfileImageNumber(),
 				stringValue(student, "nationality"), stringValue(student, "visaCode"),
 				localDateValue(student, "stayExpirationDate"), stringValue(student, "koreanLevel"),
 				shortValue(student, "topikLevel"), careers(student), availableWorkTimes(student));
@@ -467,6 +469,7 @@ public class ApplicationService {
 				studentDataMasked,
 				studentDataMasked ? null : stringValue(student, "name"),
 				studentDataMasked ? null : profileImageUrl(student),
+				studentDataMasked ? null : application.getStudentProfile().getProfileImageNumber(),
 				studentDataMasked ? null : stringValue(student, "nationality"),
 				studentDataMasked ? null : stringValue(student, "visaCode"),
 				studentDataMasked ? null : shortValue(student, "topikLevel"),

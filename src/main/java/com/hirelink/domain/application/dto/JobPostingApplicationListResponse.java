@@ -39,6 +39,8 @@ public record JobPostingApplicationListResponse(
 			String applicantName,
 			@Schema(description = "프로필 이미지 임시 URL. 이미지가 없으면 null", example = "https://example.invalid/profile/sample.png", nullable = true)
 			String profileImageUrl,
+			@Schema(description = "프론트 기본 프로필 이미지 번호. studentDataMasked=true이면 null", minimum = "1", maximum = "37", example = "12", nullable = true)
+			Integer profileImageNumber,
 			@Schema(description = "국적. studentDataMasked=true이면 null", example = "VIETNAM", nullable = true)
 			String nationality,
 			@Schema(description = "체류 자격 코드. studentDataMasked=true이면 null", example = "D-2", nullable = true)

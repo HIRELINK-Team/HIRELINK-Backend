@@ -218,7 +218,7 @@ class BackendDomainOpenApiIntegrationTest extends PostgreSQLIntegrationTest {
 		assertType(student.path("properties").path("currentRegion"), "string");
 		assertThat(student.path("properties").path("birthDate").path("format").asString()).isEqualTo("date");
 		assertThat(schema(document, "StudentProfileResponse").path("properties").propertyNames())
-				.contains("studyProgramId", "studyProgram", "gradeLevel", "profileImageUrl", "careers");
+				.contains("studyProgramId", "studyProgram", "gradeLevel", "profileImageUrl", "profileImageNumber", "careers");
 		assertThat(schema(document, "StudentProfileUpdateResponse").path("properties").propertyNames())
 				.contains("studyProgramId", "studyProgram", "gradeLevel").doesNotContain("profileImageUrl", "careers");
 		JsonNode employer = schema(document, "EmployerProfileUpdateRequest");
@@ -238,7 +238,7 @@ class BackendDomainOpenApiIntegrationTest extends PostgreSQLIntegrationTest {
 		}
 		JsonNode applicationItem = schema(document, "JobPostingApplicationItem");
 		assertType(applicationItem.path("properties").path("studentDataMasked"), "boolean");
-		for (String field : List.of("applicantName", "profileImageUrl", "nationality", "visaType", "topikLevel",
+		for (String field : List.of("applicantName", "profileImageUrl", "profileImageNumber", "nationality", "visaType", "topikLevel",
 				"matchScore", "desiredStartDate")) {
 			assertThat(nullable(applicationItem.path("properties").path(field))).as(field).isTrue();
 		}

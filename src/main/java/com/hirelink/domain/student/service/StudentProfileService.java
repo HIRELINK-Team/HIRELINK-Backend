@@ -84,7 +84,7 @@ public class StudentProfileService {
 				profile.getBirthDate(), profile.getNationality(), profile.getCurrentRegion(), profile.getKoreanLevel(),
 				profile.getVisaCode(), profile.getUniversityName(), profile.getEnrollmentStartDate(), profile.getStudyProgramId(),
 				studyProgram(profile), profile.getGradeLevel(), profile.getAcademicState(), profile.getTopikLevel(), profile.getStayStartDate(),
-				profile.getStayExpirationDate(), imageUrl, profile.getHirelinkBadgeIssuedAt(), careers);
+				profile.getStayExpirationDate(), imageUrl, profile.getProfileImageNumber(), profile.getHirelinkBadgeIssuedAt(), careers);
 	}
 
 	@Transactional
@@ -117,7 +117,8 @@ public class StudentProfileService {
 		studentProfileRepository.saveAndFlush(profile);
 
 		return new StudentProfileCreateResponse(profile.getId(), user.getName(), formatPhoneNumber(user.getPhoneNumber()),
-				profile.getBirthDate(), profile.getNationality(), profile.getCurrentRegion(), profile.getKoreanLevel());
+				profile.getBirthDate(), profile.getNationality(), profile.getCurrentRegion(), profile.getKoreanLevel(),
+				profile.getProfileImageNumber());
 	}
 
 	@Transactional
