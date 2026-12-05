@@ -160,10 +160,11 @@ class EmploymentMatchDetailIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(body.path("contact").path("name").asString()).isEqualTo("현재 유학생");
 		assertThat(body.path("contact").path("phoneNumber").asString()).isEqualTo("010-1111-1111");
 		JsonNode student = body.path("student");
-		assertThat(student.propertyNames()).containsExactlyInAnyOrder("name", "profileImageUrl", "nationality",
+		assertThat(student.propertyNames()).containsExactlyInAnyOrder("name", "profileImageUrl", "profileImageNumber", "nationality",
 				"visaType", "topikLevel");
 		assertThat(student.path("name").asString()).isEqualTo("지원 당시 유학생");
 		assertThat(student.path("profileImageUrl").asString()).isEqualTo(imageUrl);
+		assertThat(student.path("profileImageNumber").asInt()).isBetween(1, 37);
 		assertThat(student.path("nationality").asString()).isEqualTo("VN");
 		assertThat(student.path("visaType").asString()).isEqualTo("D-2-2");
 		assertThat(student.path("topikLevel").asInt()).isEqualTo(4);

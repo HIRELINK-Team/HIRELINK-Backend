@@ -130,6 +130,7 @@ class EmploymentMatchListIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(matches.get(0).path("student").path("name").asString()).isEqualTo("지원 당시 학생2");
 		assertThat(matches.get(0).path("student").path("profileImageUrl").asString())
 				.isEqualTo("https://storage.example.com/current-profile");
+		assertThat(matches.get(0).path("student").path("profileImageNumber").asInt()).isBetween(1, 37);
 		assertThat(body.toString()).doesNotContain("phone", "contact");
 
 		JsonNode filtered = body(get(token(employer, "EMPLOYER"),
