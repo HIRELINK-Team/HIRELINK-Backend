@@ -145,6 +145,10 @@ class MatchingDomainOpenApiIntegrationTest extends PostgreSQLIntegrationTest {
 
 		assertNullable(document.path("components").path("schemas").path("StudentApplicationDetailResponse")
 				.path("properties").path("offerId"));
+		assertNullable(document.path("components").path("schemas").path("StudentApplicationDetailResponse")
+				.path("properties").path("matchScore"));
+		assertNullable(document.path("components").path("schemas").path("StudentApplicationListItem")
+				.path("properties").path("matchScore"));
 		assertNullable(document.path("components").path("schemas").path("EmploymentMatchDetailResponse")
 				.path("properties").path("student"));
 		JsonNode errorResponse = document.path("components").path("schemas").path("ErrorResponse").path("properties");

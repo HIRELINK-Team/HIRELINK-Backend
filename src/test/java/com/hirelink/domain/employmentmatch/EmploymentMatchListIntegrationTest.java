@@ -127,6 +127,7 @@ class EmploymentMatchListIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(matches.get(1).path("matchId").asLong()).isEqualTo(first.matchId());
 		assertThat(matches.get(0).path("jobTitle").asString()).isEqualTo("지원 당시 공고");
 		assertThat(matches.get(0).path("workplaceName").asString()).isEqualTo("지원 당시 사업장");
+		assertThat(matches.get(0).path("matchScore").decimalValue()).isEqualByComparingTo("90.00");
 		assertThat(matches.get(0).path("student").path("name").asString()).isEqualTo("지원 당시 학생2");
 		assertThat(matches.get(0).path("student").path("profileImageUrl").asString())
 				.isEqualTo("https://storage.example.com/current-profile");
@@ -137,6 +138,29 @@ class EmploymentMatchListIntegrationTest extends PostgreSQLIntegrationTest {
 				"/api/matches/me?jobPostingId=" + firstPosting), 200);
 		assertThat(filtered.path("matches").size()).isEqualTo(1);
 		assertThat(filtered.path("matches").get(0).path("matchId").asLong()).isEqualTo(first.matchId());
+	}
+
+	@Test
+	void matchListKeepsZeroAndReturnsNullWhenSnapshotScoreIsMissing() throws Exception {
+		long employer = createUser("EMPLOYER", "사업주");
+		long posting = createPosting(employer, "공고");
+		long student = createStudent("학생");
+		MatchFixture missing = createMatch(student, posting, "점수 없음", BASE_TIME);
+		MatchFixture zero = createMatch(student, createPosting(employer, "다른 공고"), "0점",
+				BASE_TIME.plusSeconds(60));
+		jdbc.update("update application set application_snapshot = application_snapshot #- '{recommendation,score}' where id = ?",
+				missing.applicationId());
+		jdbc.update("update application set application_snapshot = jsonb_set(application_snapshot, '{recommendation,score}', '0') where id = ?",
+				zero.applicationId());
+		jdbc.update("update recommendation set score = 73.00 where id = (select recommendation_id from application where id = ?)",
+				zero.applicationId());
+
+		JsonNode matches = body(get(token(student, "STUDENT"), "/api/matches/me"), 200).path("matches");
+
+		assertThat(matches.get(0).path("applicationId").asLong()).isEqualTo(zero.applicationId());
+		assertThat(matches.get(0).path("matchScore").decimalValue()).isEqualByComparingTo("0");
+		assertThat(matches.get(1).path("applicationId").asLong()).isEqualTo(missing.applicationId());
+		assertThat(matches.get(1).path("matchScore").isNull()).isTrue();
 	}
 
 	@Test
@@ -188,7 +212,7 @@ class EmploymentMatchListIntegrationTest extends PostgreSQLIntegrationTest {
 				  "student":{"studentProfileId":%d,"name":"%s","nationality":"VN","visaCode":"D-2-2","topikLevel":4},
 				  "jobPosting":{"jobPostingId":%d,"title":"지원 당시 공고","workplaceName":"지원 당시 사업장",
 				    "wageType":"HOURLY","wageAmount":12500},
-				  "recommendation":{"recommendationId":%d}
+				  "recommendation":{"recommendationId":%d,"score":90.00}
 				}
 				""".formatted(student, snapshotName, posting, recommendation);
 		long application = jdbc.queryForObject("""

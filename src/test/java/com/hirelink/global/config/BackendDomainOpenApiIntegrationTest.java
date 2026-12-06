@@ -253,6 +253,7 @@ class BackendDomainOpenApiIntegrationTest extends PostgreSQLIntegrationTest {
 		}
 		JsonNode matchItem = schema(document, "EmploymentMatchItem");
 		assertType(matchItem.path("properties").path("studentDataMasked"), "boolean");
+		assertThat(nullable(matchItem.path("properties").path("matchScore"))).isTrue();
 		assertThat(nullable(matchItem.path("properties").path("desiredStartDate"))).isTrue();
 		assertThat(nullable(matchItem.path("properties").path("student"))).isTrue();
 		for (String path : List.of("/api/employer/applications/{id}", "/api/job-postings/{jobId}/applications",
