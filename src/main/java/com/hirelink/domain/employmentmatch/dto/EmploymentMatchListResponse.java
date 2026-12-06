@@ -1,5 +1,6 @@
 package com.hirelink.domain.employmentmatch.dto;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -29,6 +30,8 @@ public record EmploymentMatchListResponse(
 			String wageType,
 			@Schema(description = "급여 금액(원)", example = "12000", requiredMode = Schema.RequiredMode.REQUIRED)
 			Integer wageAmount,
+			@Schema(description = "지원 당시 추천 점수. 점수 스냅샷이 없는 기존 데이터는 null", example = "85.00", nullable = true)
+			BigDecimal matchScore,
 			@Schema(description = "희망 근무 시작일. studentDataMasked=true이면 null", example = "2026-12-01", nullable = true)
 			LocalDate desiredStartDate,
 			@Schema(description = "채용 완료 시각", example = "2026-11-14T05:00:00Z", requiredMode = Schema.RequiredMode.REQUIRED)

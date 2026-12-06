@@ -260,6 +260,8 @@ class ApplicationQueryIntegrationTest extends PostgreSQLIntegrationTest {
 		long student = createStudent("유학생");
 		long posting = createPosting(employer, "현재 제목");
 		ApplicationFixture fixture = createApplication(student, posting, "OFFERED", BASE_TIME, "지원 당시 이름");
+		jdbc.update("update recommendation set score = 12.00 where id = (select recommendation_id from application where id = ?)",
+				fixture.applicationId());
 
 		JsonNode body = body(get(token(student, "STUDENT"),
 				"/api/applications/" + fixture.applicationId()), 200);
@@ -267,6 +269,7 @@ class ApplicationQueryIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(body.path("status").asString()).isEqualTo("OFFERED");
 		assertThat(body.path("jobTitle").asString()).isEqualTo("지원 당시 공고");
 		assertThat(body.path("workplaceName").asString()).isEqualTo("지원 당시 사업장");
+		assertThat(body.path("matchScore").decimalValue()).isEqualByComparingTo("85.00");
 		assertThat(body.path("workTimes").get(0).path("startTime").asString()).isEqualTo("10:00");
 		assertThat(body.path("employerResponseDeadline").isNull()).isTrue();
 		assertThat(body.path("offerId").asLong()).isEqualTo(fixture.offerId());
@@ -296,6 +299,7 @@ class ApplicationQueryIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(applications.get(2).path("applicationId").asLong()).isEqualTo(waiting.applicationId());
 		assertThat(applications.get(0).path("recommendationReasons").get(0).asString())
 				.isEqualTo("저장된 추천 이유");
+		assertThat(applications.get(0).path("matchScore").decimalValue()).isEqualByComparingTo("85.00");
 		assertThat(applications.get(0).path("matchId").asLong()).isEqualTo(completed.matchId());
 		assertThat(body.toString()).doesNotContain("phone", "contact");
 
