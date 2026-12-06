@@ -483,13 +483,16 @@ public class ApplicationService {
 	}
 
 	private StudentApplicationDetailResponse studentApplicationDetail(Application application) {
-		Map<String, Object> posting = object(application.getApplicationSnapshot(), "jobPosting");
+		Map<String, Object> snapshot = application.getApplicationSnapshot();
+		Map<String, Object> posting = object(snapshot, "jobPosting");
+		Map<String, Object> recommendation = object(snapshot, "recommendation");
 		ApplicationLinks links = links(application);
 		EmploymentOffer offer = links.offer();
 		return new StudentApplicationDetailResponse(application.getId(), application.getStatus(),
 				application.getJobPosting().getId(), stringValue(posting, "title"),
 				stringValue(posting, "workplaceName"), stringValue(posting, "workplaceAddress"),
 				stringValue(posting, "wageType"), integerValue(posting, "wageAmount"),
+				decimalValue(recommendation, "score"),
 				studentWorkTimes(posting), application.getDesiredStartDate(), application.getAppliedAt(),
 				employerResponseDeadline(application), offer == null ? null : offer.getId(),
 				offer == null ? null : offer.getStatus(), offer == null ? null : offer.getOfferedAt(),
@@ -508,7 +511,8 @@ public class ApplicationService {
 		return new StudentApplicationListResponse.Item(application.getId(), application.getStatus(),
 				application.getJobPosting().getId(), stringValue(posting, "title"),
 				stringValue(posting, "workplaceName"), stringValue(posting, "wageType"),
-				integerValue(posting, "wageAmount"), recommendationReasons(recommendation),
+				integerValue(posting, "wageAmount"), decimalValue(recommendation, "score"),
+				recommendationReasons(recommendation),
 				application.getDesiredStartDate(), application.getAppliedAt(), employerResponseDeadline(application),
 				offer == null ? null : offer.getId(), offer == null ? null : offer.getStatus(),
 				offer == null ? null : offer.getOfferedAt(),

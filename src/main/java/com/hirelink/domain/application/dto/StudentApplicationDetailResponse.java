@@ -1,5 +1,6 @@
 package com.hirelink.domain.application.dto;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -31,6 +32,8 @@ public record StudentApplicationDetailResponse(
 		String wageType,
 		@Schema(description = "급여 금액(원)", example = "12000", requiredMode = Schema.RequiredMode.REQUIRED)
 		Integer wageAmount,
+		@Schema(description = "지원 당시 추천 점수. 점수 스냅샷이 없는 기존 데이터는 null", example = "85.00", nullable = true)
+		BigDecimal matchScore,
 		@Schema(description = "근무시간 목록", requiredMode = Schema.RequiredMode.REQUIRED)
 		List<WorkTime> workTimes,
 		@Schema(description = "희망 근무 시작일", example = "2026-12-01", requiredMode = Schema.RequiredMode.REQUIRED)

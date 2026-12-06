@@ -1,5 +1,6 @@
 package com.hirelink.domain.employmentmatch.service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -178,6 +179,7 @@ public class EmploymentMatchService {
 		Application application = offer.getApplication();
 		Map<String, Object> snapshot = application.getApplicationSnapshot();
 		Map<String, Object> posting = object(snapshot, "jobPosting");
+		Map<String, Object> recommendation = object(snapshot, "recommendation");
 		Map<String, Object> studentSnapshot = object(snapshot, "student");
 		boolean studentDataMasked = employerViewer && studentDataMaskingPolicy.shouldMask(
 				application.getStudentProfile().getUserAccount());
@@ -186,7 +188,7 @@ public class EmploymentMatchService {
 		return new EmploymentMatchListResponse.Item(match.getId(), application.getId(), offer.getId(),
 				longValue(posting, "jobPostingId"), stringValue(posting, "title"),
 				stringValue(posting, "workplaceName"), stringValue(posting, "wageType"),
-				integerValue(posting, "wageAmount"),
+				integerValue(posting, "wageAmount"), decimalValue(recommendation, "score"),
 				studentDataMasked ? null : application.getDesiredStartDate(), match.getCompletedAt(),
 				studentDataMasked, student);
 	}
@@ -260,6 +262,11 @@ public class EmploymentMatchService {
 	private Short shortValue(Map<?, ?> source, String key) {
 		Object value = source.get(key);
 		return value instanceof Number number ? number.shortValue() : null;
+	}
+
+	private BigDecimal decimalValue(Map<?, ?> source, String key) {
+		Object value = source.get(key);
+		return value == null ? null : new BigDecimal(value.toString());
 	}
 
 	private String formatPhoneNumber(String phoneNumber) {
