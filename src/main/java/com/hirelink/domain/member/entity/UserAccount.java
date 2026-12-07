@@ -133,6 +133,10 @@ public class UserAccount {
 		return id;
 	}
 
+	public Instant getCreatedAt() {
+		return createdAt;
+	}
+
 	public String getEmail() {
 		return withdrawalFinalizedAt == null ? email : null;
 	}
