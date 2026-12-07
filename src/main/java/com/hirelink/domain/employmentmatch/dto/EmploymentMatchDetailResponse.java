@@ -60,7 +60,7 @@ public record EmploymentMatchDetailResponse(
 			String phoneNumber) {
 	}
 
-	@Schema(description = "사업주에게 제공되는 유학생 정보")
+	@Schema(name = "EmploymentMatchDetailResponseStudent", description = "사업주에게 제공되는 유학생 정보")
 	public record Student(
 			@Schema(description = "유학생 이름", example = "김하이어", requiredMode = Schema.RequiredMode.REQUIRED)
 			String name,
@@ -73,6 +73,10 @@ public record EmploymentMatchDetailResponse(
 			@Schema(description = "체류 자격 코드", example = "D-2", requiredMode = Schema.RequiredMode.REQUIRED)
 			String visaType,
 			@Schema(description = "TOPIK 등급. 미입력 시 null", example = "4", nullable = true)
-			Short topikLevel) {
+			Short topikLevel,
+			@Schema(description = "서비스 가입일. 유학생 계정 생성 시각의 한국 날짜", example = "2026-11-14", type = "string", format = "date", nullable = true)
+			LocalDate joinedDate,
+			@Schema(description = "조회 시점 한국 날짜 기준 만 나이. 생년월일이 없으면 null", example = "24", nullable = true)
+			Integer age) {
 	}
 }

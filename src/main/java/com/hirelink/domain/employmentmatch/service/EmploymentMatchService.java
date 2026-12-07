@@ -1,9 +1,12 @@
 package com.hirelink.domain.employmentmatch.service;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.Period;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,21 +39,25 @@ import com.hirelink.global.storage.SupabaseStorageClient;
 
 @Service
 public class EmploymentMatchService {
+	private static final ZoneId KOREA_ZONE = ZoneId.of("Asia/Seoul");
 
 	private final UserAccountRepository userAccountRepository;
 	private final EmploymentMatchRepository employmentMatchRepository;
 	private final JobPostingRepository jobPostingRepository;
 	private final SupabaseStorageClient storageClient;
 	private final WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy;
+	private final Clock clock;
 
 	public EmploymentMatchService(UserAccountRepository userAccountRepository,
 			EmploymentMatchRepository employmentMatchRepository, JobPostingRepository jobPostingRepository,
-			SupabaseStorageClient storageClient, WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy) {
+			SupabaseStorageClient storageClient, WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy,
+			Clock clock) {
 		this.userAccountRepository = userAccountRepository;
 		this.employmentMatchRepository = employmentMatchRepository;
 		this.jobPostingRepository = jobPostingRepository;
 		this.storageClient = storageClient;
 		this.studentDataMaskingPolicy = studentDataMaskingPolicy;
+		this.clock = clock;
 	}
 
 	@Transactional(readOnly = true)
@@ -81,7 +88,7 @@ public class EmploymentMatchService {
 				: new EmploymentMatchDetailResponse.Contact(
 						contactUser.getName(), formatPhoneNumber(contactUser.getPhoneNumber()));
 		EmploymentMatchDetailResponse.Student student = employerViewer && !studentDataMasked
-				? createStudent(application.getStudentProfile(), studentSnapshot) : null;
+				? createStudent(application.getStudentProfile(), studentUser, studentSnapshot) : null;
 
 		return new EmploymentMatchDetailResponse(match.getId(), application.getId(), offer.getId(),
 				longValue(jobPostingSnapshot, "jobPostingId"), stringValue(jobPostingSnapshot, "title"),
@@ -212,14 +219,19 @@ public class EmploymentMatchService {
 		return user;
 	}
 
-	private EmploymentMatchDetailResponse.Student createStudent(StudentProfile profile,
+	private EmploymentMatchDetailResponse.Student createStudent(StudentProfile profile, UserAccount user,
 			Map<String, Object> studentSnapshot) {
 		String imageUrl = profile.getProfileImageKey() == null ? null
 				: storageClient.createSignedUrl(profile.getProfileImageKey());
+		LocalDate birthDate = profile.getBirthDate();
+		LocalDate joinedDate = user.getCreatedAt() == null ? null
+				: user.getCreatedAt().atZone(KOREA_ZONE).toLocalDate();
+		Integer age = birthDate == null ? null
+				: Period.between(birthDate, LocalDate.ofInstant(clock.instant(), KOREA_ZONE)).getYears();
 		return new EmploymentMatchDetailResponse.Student(stringValue(studentSnapshot, "name"), imageUrl,
 				profile.getProfileImageNumber(),
 				stringValue(studentSnapshot, "nationality"), stringValue(studentSnapshot, "visaCode"),
-				shortValue(studentSnapshot, "topikLevel"));
+				shortValue(studentSnapshot, "topikLevel"), joinedDate, age);
 	}
 
 	private List<EmploymentMatchDetailResponse.WorkTime> workTimes(Map<String, Object> jobPostingSnapshot) {
