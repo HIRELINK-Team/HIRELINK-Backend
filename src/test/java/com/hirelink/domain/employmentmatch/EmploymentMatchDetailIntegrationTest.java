@@ -131,6 +131,8 @@ class EmploymentMatchDetailIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(visible.path("studentDataMasked").asBoolean()).isFalse();
 		assertThat(visible.path("contact").path("phoneNumber").asString()).isEqualTo("010-1111-1111");
 		assertThat(visible.path("student").path("profileImageUrl").isTextual()).isTrue();
+		assertThat(visible.path("student").path("joinedDate").isTextual()).isTrue();
+		assertThat(visible.path("student").path("age").isInt()).isTrue();
 
 		setWithdrawal(fixture.studentId(), QUERY_TIME.minus(Duration.ofDays(30)));
 		clearInvocations(storageClient);
@@ -161,13 +163,56 @@ class EmploymentMatchDetailIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(body.path("contact").path("phoneNumber").asString()).isEqualTo("010-1111-1111");
 		JsonNode student = body.path("student");
 		assertThat(student.propertyNames()).containsExactlyInAnyOrder("name", "profileImageUrl", "profileImageNumber", "nationality",
-				"visaType", "topikLevel");
+				"visaType", "topikLevel", "joinedDate", "age");
 		assertThat(student.path("name").asString()).isEqualTo("지원 당시 유학생");
 		assertThat(student.path("profileImageUrl").asString()).isEqualTo(imageUrl);
 		assertThat(student.path("profileImageNumber").asInt()).isBetween(1, 20);
 		assertThat(student.path("nationality").asString()).isEqualTo("VN");
 		assertThat(student.path("visaType").asString()).isEqualTo("D-2-2");
 		assertThat(student.path("topikLevel").asInt()).isEqualTo(4);
+		assertThat(student.path("joinedDate").isTextual()).isTrue();
+		assertThat(student.path("age").asInt()).isEqualTo(30);
+	}
+
+	@Test
+	void employerReadsKoreanJoinedDateAndAgeAcrossBirthday() throws Exception {
+		Fixture fixture = createCompletedMatch();
+		jdbc.update("update user_account set created_at = ? where id = ?",
+				OffsetDateTime.parse("2026-11-14T14:59:59Z"), fixture.studentId());
+		jdbc.update("update student_profile set birth_date = ? where id = ?",
+				java.time.LocalDate.of(2000, 2, 1), fixture.studentId());
+
+		when(clock.instant()).thenReturn(Instant.parse("2030-01-31T14:59:59Z"));
+		JsonNode before = body(get(token(fixture.employerId(), "EMPLOYER"), fixture.matchId()), 200).path("student");
+		assertThat(before.path("joinedDate").asString()).isEqualTo("2026-11-14");
+		assertThat(before.path("age").asInt()).isEqualTo(29);
+		assertThat(before.has("birthDate")).isFalse();
+
+		jdbc.update("update user_account set created_at = ? where id = ?",
+				OffsetDateTime.parse("2026-11-14T15:00:00Z"), fixture.studentId());
+		when(clock.instant()).thenReturn(Instant.parse("2030-01-31T15:00:00Z"));
+		JsonNode after = body(get(token(fixture.employerId(), "EMPLOYER"), fixture.matchId()), 200).path("student");
+		assertThat(after.path("joinedDate").asString()).isEqualTo("2026-11-15");
+		assertThat(after.path("age").asInt()).isEqualTo(30);
+	}
+
+	@Test
+	void employerReceivesNullAgeWhenBirthDateIsMissing() throws Exception {
+		Fixture fixture = createCompletedMatch();
+		jdbc.update("""
+				update student_profile set birth_date = null, nationality = null, current_region = null,
+				korean_level = null, visa_code = null, university_name = null, enrollment_start_date = null,
+				study_program_id = null, grade_level = null, academic_state = null, topik_level = null,
+				stay_start_date = null, stay_expiration_date = null, profile_image_key = null,
+				certification_prompt_dismissed_at = null, hirelink_badge_issued_at = null,
+				working_conditions = null, onboarding_completed_at = null, previous_semester_gpa = null,
+				retained_data_purged_at = now() where id = ?
+				""", fixture.studentId());
+
+		JsonNode student = body(get(token(fixture.employerId(), "EMPLOYER"), fixture.matchId()), 200).path("student");
+		assertThat(student.path("age").isNull()).isTrue();
+		assertThat(student.path("joinedDate").isTextual()).isTrue();
+		assertThat(student.has("birthDate")).isFalse();
 	}
 
 	@Test
