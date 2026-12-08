@@ -236,6 +236,31 @@ class ApplicationQueryIntegrationTest extends PostgreSQLIntegrationTest {
 	}
 
 	@Test
+	void employerListReturnsCurrentBadgeWithoutMatchAndRejectsExpiredOrNonD2Registration() throws Exception {
+		long employer = createUser("EMPLOYER", "사업주");
+		long student = createStudent("유학생");
+		long posting = createPosting(employer, "공고");
+		ApplicationFixture waiting = createApplication(student, posting, "WAITING_RESPONSE", BASE_TIME, "유학생");
+		activateBadge(student);
+
+		JsonNode active = body(get(token(employer, "EMPLOYER"),
+				"/api/job-postings/" + posting + "/applications"), 200).path("applications").get(0);
+		assertThat(active.path("matchId").isNull()).isTrue();
+		assertThat(active.path("applicationId").asLong()).isEqualTo(waiting.applicationId());
+		assertThat(active.path("hirelinkBadgeActive").asBoolean()).isTrue();
+
+		jdbc.update("update student_registration_verification set stay_expires_on='2020-01-01' where user_id=?", student);
+		JsonNode expired = body(get(token(employer, "EMPLOYER"),
+				"/api/job-postings/" + posting + "/applications"), 200).path("applications").get(0);
+		assertThat(expired.path("hirelinkBadgeActive").asBoolean()).isFalse();
+
+		jdbc.update("update student_registration_verification set stay_expires_on='2099-01-01', visa_code='D-10' where user_id=?", student);
+		JsonNode nonD2 = body(get(token(employer, "EMPLOYER"),
+				"/api/job-postings/" + posting + "/applications"), 200).path("applications").get(0);
+		assertThat(nonD2.path("hirelinkBadgeActive").asBoolean()).isFalse();
+	}
+
+	@Test
 	void applicationListsValidateRoleOwnershipAndStatusFilter() throws Exception {
 		long employer = createUser("EMPLOYER", "사업주");
 		long otherEmployer = createUser("EMPLOYER", "다른 사업주");
@@ -438,6 +463,14 @@ class ApplicationQueryIntegrationTest extends PostgreSQLIntegrationTest {
 				values (?, '2000-01-01', 'US', '서울', 'ADVANCED', 'D-4-1', 6, 'profiles/current.png')
 				""", student);
 		return student;
+	}
+
+	private void activateBadge(long student) {
+		jdbc.update("update student_profile set hirelink_badge_issued_at=now() where id=?", student);
+		jdbc.update("insert into student_registration_verification(user_id,nationality,visa_code,stay_expires_on,card_verified_at,registered_at) values (?,'VN','D-2','2099-01-01',now(),now())", student);
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,university_name,grade_level,registered_at) values (?,'ENROLLMENT',?,'학교',2,now())", student, "enrollment/" + student + "/file");
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,average_gpa,academic_year,semester,registered_at) values (?,'TRANSCRIPT',?,4.0,2026,'FIRST',now())", student, "transcript/" + student + "/file");
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,topik_level,registered_at) values (?,'TOPIK',?,4,now())", student, "topik/" + student + "/file");
 	}
 
 	private long createUser(String role, String name) {

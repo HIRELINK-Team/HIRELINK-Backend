@@ -113,9 +113,12 @@ class EmploymentMatchListIntegrationTest extends PostgreSQLIntegrationTest {
 		long employer = createUser("EMPLOYER", "사업주");
 		long firstPosting = createPosting(employer, "현재 첫 공고");
 		long secondPosting = createPosting(employer, "현재 둘째 공고");
-		MatchFixture first = createMatch(createStudent("현재 학생1"), firstPosting, "지원 당시 학생1", BASE_TIME);
-		MatchFixture second = createMatch(createStudent("현재 학생2"), secondPosting, "지원 당시 학생2",
+		long firstStudent = createStudent("현재 학생1");
+		long secondStudent = createStudent("현재 학생2");
+		MatchFixture first = createMatch(firstStudent, firstPosting, "지원 당시 학생1", BASE_TIME);
+		MatchFixture second = createMatch(secondStudent, secondPosting, "지원 당시 학생2",
 				BASE_TIME.plusSeconds(60));
+		activateBadge(secondStudent);
 		when(storageClient.createSignedUrl("profiles/current.png"))
 				.thenReturn("https://storage.example.com/current-profile");
 
@@ -132,6 +135,8 @@ class EmploymentMatchListIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(matches.get(0).path("student").path("profileImageUrl").asString())
 				.isEqualTo("https://storage.example.com/current-profile");
 		assertThat(matches.get(0).path("student").path("profileImageNumber").asInt()).isBetween(1, 20);
+		assertThat(matches.get(0).path("student").path("hirelinkBadgeActive").asBoolean()).isTrue();
+		assertThat(matches.get(1).path("student").path("hirelinkBadgeActive").asBoolean()).isFalse();
 		assertThat(body.toString()).doesNotContain("phone", "contact");
 
 		JsonNode filtered = body(get(token(employer, "EMPLOYER"),
@@ -262,6 +267,14 @@ class EmploymentMatchListIntegrationTest extends PostgreSQLIntegrationTest {
 	private long createUser(String role, String name) {
 		return jdbc.queryForObject("insert into user_account(email, role, name) values (?, ?, ?) returning id",
 				Long.class, UUID.randomUUID() + "@example.com", role, name);
+	}
+
+	private void activateBadge(long student) {
+		jdbc.update("update student_profile set hirelink_badge_issued_at=now() where id=?", student);
+		jdbc.update("insert into student_registration_verification(user_id,nationality,visa_code,stay_expires_on,card_verified_at,registered_at) values (?,'VN','D-2','2099-01-01',now(),now())", student);
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,university_name,grade_level,registered_at) values (?,'ENROLLMENT',?,'학교',2,now())", student, "enrollment/" + student + "/file");
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,average_gpa,academic_year,semester,registered_at) values (?,'TRANSCRIPT',?,4.0,2026,'FIRST',now())", student, "transcript/" + student + "/file");
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,topik_level,registered_at) values (?,'TOPIK',?,4,now())", student, "topik/" + student + "/file");
 	}
 
 	private JsonNode firstMatch(HttpResponse<String> response) {

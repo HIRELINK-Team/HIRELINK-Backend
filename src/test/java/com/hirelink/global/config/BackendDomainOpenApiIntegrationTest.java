@@ -242,6 +242,8 @@ class BackendDomainOpenApiIntegrationTest extends PostgreSQLIntegrationTest {
 		}
 		JsonNode applicationItem = schema(document, "JobPostingApplicationItem");
 		assertType(applicationItem.path("properties").path("studentDataMasked"), "boolean");
+		assertType(applicationItem.path("properties").path("hirelinkBadgeActive"), "boolean");
+		assertThat(contains(applicationItem.path("required"), "hirelinkBadgeActive")).isTrue();
 		for (String field : List.of("applicantName", "profileImageUrl", "profileImageNumber", "nationality", "visaType", "topikLevel",
 				"matchScore", "desiredStartDate")) {
 			assertThat(nullable(applicationItem.path("properties").path(field))).as(field).isTrue();
@@ -256,11 +258,16 @@ class BackendDomainOpenApiIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(matchStudent.path("properties").path("joinedDate").path("format").asString()).isEqualTo("date");
 		assertType(matchStudent.path("properties").path("age"), "integer");
 		assertThat(nullable(matchStudent.path("properties").path("age"))).isTrue();
+		assertType(matchStudent.path("properties").path("hirelinkBadgeActive"), "boolean");
+		assertThat(contains(matchStudent.path("required"), "hirelinkBadgeActive")).isTrue();
 		JsonNode matchItem = schema(document, "EmploymentMatchItem");
 		assertType(matchItem.path("properties").path("studentDataMasked"), "boolean");
 		assertThat(nullable(matchItem.path("properties").path("matchScore"))).isTrue();
 		assertThat(nullable(matchItem.path("properties").path("desiredStartDate"))).isTrue();
 		assertThat(nullable(matchItem.path("properties").path("student"))).isTrue();
+		JsonNode matchListStudent = resolve(document, matchItem.path("properties").path("student"));
+		assertType(matchListStudent.path("properties").path("hirelinkBadgeActive"), "boolean");
+		assertThat(contains(matchListStudent.path("required"), "hirelinkBadgeActive")).isTrue();
 		for (String path : List.of("/api/employer/applications/{id}", "/api/job-postings/{jobId}/applications",
 				"/api/matches/me", "/api/matches/{id}")) {
 			assertThat(operation(document, path, "get").path("description").asString())

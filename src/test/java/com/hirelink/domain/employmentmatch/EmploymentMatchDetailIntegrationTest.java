@@ -152,6 +152,7 @@ class EmploymentMatchDetailIntegrationTest extends PostgreSQLIntegrationTest {
 	@Test
 	void employerReadsSnapshotStudentDetailWithCurrentStudentContactAndProfileImage() throws Exception {
 		Fixture fixture = createCompletedMatch();
+		activateBadge(fixture.studentId());
 		String imageUrl = "https://storage.example.com/current-profile?token=test";
 		when(storageClient.createSignedUrl("profiles/current-student.png")).thenReturn(imageUrl);
 
@@ -163,7 +164,7 @@ class EmploymentMatchDetailIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(body.path("contact").path("phoneNumber").asString()).isEqualTo("010-1111-1111");
 		JsonNode student = body.path("student");
 		assertThat(student.propertyNames()).containsExactlyInAnyOrder("name", "profileImageUrl", "profileImageNumber", "nationality",
-				"visaType", "topikLevel", "joinedDate", "age");
+				"visaType", "topikLevel", "joinedDate", "age", "hirelinkBadgeActive");
 		assertThat(student.path("name").asString()).isEqualTo("지원 당시 유학생");
 		assertThat(student.path("profileImageUrl").asString()).isEqualTo(imageUrl);
 		assertThat(student.path("profileImageNumber").asInt()).isBetween(1, 20);
@@ -172,6 +173,12 @@ class EmploymentMatchDetailIntegrationTest extends PostgreSQLIntegrationTest {
 		assertThat(student.path("topikLevel").asInt()).isEqualTo(4);
 		assertThat(student.path("joinedDate").isTextual()).isTrue();
 		assertThat(student.path("age").asInt()).isEqualTo(30);
+		assertThat(student.path("hirelinkBadgeActive").asBoolean()).isTrue();
+
+		jdbc.update("update student_registration_verification set stay_expires_on='2020-01-01' where user_id=?",
+				fixture.studentId());
+		JsonNode expired = body(get(token(fixture.employerId(), "EMPLOYER"), fixture.matchId()), 200).path("student");
+		assertThat(expired.path("hirelinkBadgeActive").asBoolean()).isFalse();
 	}
 
 	@Test
@@ -324,6 +331,14 @@ class EmploymentMatchDetailIntegrationTest extends PostgreSQLIntegrationTest {
 		jdbc.update("update user_account set phone_number = ?, phone_verified_at = now() where id = ?",
 				phoneNumber, id);
 		return id;
+	}
+
+	private void activateBadge(long student) {
+		jdbc.update("update student_profile set hirelink_badge_issued_at=now() where id=?", student);
+		jdbc.update("insert into student_registration_verification(user_id,nationality,visa_code,stay_expires_on,card_verified_at,registered_at) values (?,'VN','D-2','2099-01-01',now(),now())", student);
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,university_name,grade_level,registered_at) values (?,'ENROLLMENT',?,'학교',2,now())", student, "enrollment/" + student + "/file");
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,average_gpa,academic_year,semester,registered_at) values (?,'TRANSCRIPT',?,4.0,2026,'FIRST',now())", student, "transcript/" + student + "/file");
+		jdbc.update("insert into student_enrollment_document(user_id,document_type,object_key,topik_level,registered_at) values (?,'TOPIK',?,4,now())", student, "topik/" + student + "/file");
 	}
 
 	private Map<String, Object> row(String table, long id) {

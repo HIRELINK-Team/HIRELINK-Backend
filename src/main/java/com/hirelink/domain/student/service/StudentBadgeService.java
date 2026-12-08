@@ -3,6 +3,9 @@ package com.hirelink.domain.student.service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.security.access.AccessDeniedException;
@@ -12,7 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.hirelink.domain.member.entity.MemberRole;
 import com.hirelink.domain.member.repository.UserAccountRepository;
 import com.hirelink.domain.student.dto.StudentBadgeResponse;
+import com.hirelink.domain.student.entity.StudentEnrollmentDocument;
 import com.hirelink.domain.student.entity.StudentProfile;
+import com.hirelink.domain.student.entity.StudentRegistrationVerification;
 import com.hirelink.domain.student.repository.StudentProfileRepository;
 import com.hirelink.domain.student.repository.StudentRegistrationVerificationRepository;
 import com.hirelink.domain.student.repository.StudentEnrollmentDocumentRepository;
@@ -51,6 +56,29 @@ public class StudentBadgeService {
                 profile.getHirelinkBadgeIssuedAt(), expiry);
     }
 
+    @Transactional(readOnly = true)
+    public Map<Long, Boolean> activeStatuses(Collection<StudentProfile> studentProfiles) {
+        var profilesById = studentProfiles.stream().collect(Collectors.toMap(
+                StudentProfile::getId, profile -> profile, (first, ignored) -> first));
+        if (profilesById.isEmpty()) { return Map.of(); }
+        var result = new HashMap<Long, Boolean>();
+        profilesById.keySet().forEach(studentId -> result.put(studentId, false));
+        var issuedProfilesById = profilesById.entrySet().stream()
+                .filter(entry -> entry.getValue().getHirelinkBadgeIssuedAt() != null)
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        if (issuedProfilesById.isEmpty()) { return Map.copyOf(result); }
+        var registrationsById = registrations.findAllById(issuedProfilesById.keySet()).stream()
+                .collect(Collectors.toMap(registration -> registration.getUserId(), registration -> registration));
+        Map<Long, Set<String>> confirmedByUserId = documents.findAllByUserIdIn(issuedProfilesById.keySet()).stream()
+                .filter(this::confirmed)
+                .collect(Collectors.groupingBy(doc -> doc.getUserId(),
+                        Collectors.mapping(doc -> doc.getDocumentType(), Collectors.toSet())));
+        var today = LocalDate.now(KOREA);
+        issuedProfilesById.forEach((studentId, profile) -> result.put(studentId,
+                eligible(registrationsById.get(studentId), confirmedByUserId.get(studentId), today)));
+        return Map.copyOf(result);
+    }
+
     // 호출자는 회원 행을 잠그고 서류 확정/갱신과 같은 트랜잭션에서 실행한다.
     public void issueIfEligible(StudentProfile profile, boolean reissue) {
         if (eligible(profile)) {
@@ -61,12 +89,27 @@ public class StudentBadgeService {
 
     private boolean eligible(StudentProfile profile) {
         var registration = registrations.findById(profile.getId()).orElse(null);
-        if (registration == null || registration.getCardVerifiedAt() == null
-                || !"D-2".equals(registration.getVisaCode())
-                || registration.getStayExpiresOn().isBefore(LocalDate.now(KOREA))) { return false; }
+        var today = LocalDate.now(KOREA);
+        if (!eligibleRegistration(registration, today)) { return false; }
         var confirmed = documents.findAllByUserId(profile.getId()).stream()
-                .filter(doc -> doc.getRegisteredAt() != null && doc.getObjectKey() != null)
+                .filter(this::confirmed)
                 .map(doc -> doc.getDocumentType()).collect(Collectors.toSet());
         return confirmed.containsAll(REQUIRED_DOCUMENTS);
+    }
+
+    private boolean eligible(StudentRegistrationVerification registration,
+            Set<String> confirmed, LocalDate today) {
+        return eligibleRegistration(registration, today)
+                && confirmed != null && confirmed.containsAll(REQUIRED_DOCUMENTS);
+    }
+
+    private boolean eligibleRegistration(StudentRegistrationVerification registration, LocalDate today) {
+        return registration != null && registration.getCardVerifiedAt() != null
+                && "D-2".equals(registration.getVisaCode())
+                && !registration.getStayExpiresOn().isBefore(today);
+    }
+
+    private boolean confirmed(StudentEnrollmentDocument document) {
+        return document.getRegisteredAt() != null && document.getObjectKey() != null;
     }
 }

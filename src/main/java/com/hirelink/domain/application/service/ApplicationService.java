@@ -53,6 +53,7 @@ import com.hirelink.domain.student.entity.StudentPreferredWorkTime;
 import com.hirelink.domain.student.entity.StudentProfile;
 import com.hirelink.domain.student.repository.StudentCareerRepository;
 import com.hirelink.domain.student.repository.StudentPreferredWorkTimeRepository;
+import com.hirelink.domain.student.service.StudentBadgeService;
 import com.hirelink.domain.student.service.StudentVisaAccessPolicy;
 import com.hirelink.global.exception.ApplicationCapacityExceededException;
 import com.hirelink.global.exception.ApplicationNotFoundException;
@@ -93,6 +94,7 @@ public class ApplicationService {
 	private final EmploymentSmsNotificationPublisher smsNotifications;
 	private final SupabaseStorageClient storageClient;
 	private final WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy;
+	private final StudentBadgeService studentBadgeService;
 	private final StudentVisaAccessPolicy visaAccessPolicy;
 	private final Clock clock;
 
@@ -106,7 +108,7 @@ public class ApplicationService {
 			EmploymentPopupNotificationService popupNotifications,
 			EmploymentSmsNotificationPublisher smsNotifications, SupabaseStorageClient storageClient,
 			WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy,
-			StudentVisaAccessPolicy visaAccessPolicy, Clock clock) {
+			StudentBadgeService studentBadgeService, StudentVisaAccessPolicy visaAccessPolicy, Clock clock) {
 		this.userAccountRepository = userAccountRepository;
 		this.applicationRepository = applicationRepository;
 		this.recommendationRepository = recommendationRepository;
@@ -120,6 +122,7 @@ public class ApplicationService {
 		this.smsNotifications = smsNotifications;
 		this.storageClient = storageClient;
 		this.studentDataMaskingPolicy = studentDataMaskingPolicy;
+		this.studentBadgeService = studentBadgeService;
 		this.visaAccessPolicy = visaAccessPolicy;
 		this.clock = clock;
 	}
@@ -287,9 +290,11 @@ public class ApplicationService {
 				jobPostingId, ApplicationStatus.OFFERED);
 		long completedCount = applicationRepository.countByJobPostingIdAndStatus(
 				jobPostingId, ApplicationStatus.COMPLETED);
+		Map<Long, Boolean> badgeStatuses = studentBadgeService.activeStatuses(
+				applications.stream().map(Application::getStudentProfile).toList());
 		return new JobPostingApplicationListResponse(jobPostingId, MAX_ACTIVE_APPLICATIONS,
 				waitingCount + offeredCount, waitingCount, offeredCount, completedCount,
-				applications.stream().map(this::jobPostingApplicationItem).toList());
+				applications.stream().map(application -> jobPostingApplicationItem(application, badgeStatuses)).toList());
 	}
 
 	@Transactional(readOnly = true)
@@ -459,7 +464,8 @@ public class ApplicationService {
 		};
 	}
 
-	private JobPostingApplicationListResponse.Item jobPostingApplicationItem(Application application) {
+	private JobPostingApplicationListResponse.Item jobPostingApplicationItem(Application application,
+			Map<Long, Boolean> badgeStatuses) {
 		Map<String, Object> snapshot = application.getApplicationSnapshot();
 		Map<String, Object> student = object(snapshot, "student");
 		Map<String, Object> recommendation = object(snapshot, "recommendation");
@@ -473,6 +479,7 @@ public class ApplicationService {
 				studentDataMasked ? null : stringValue(student, "nationality"),
 				studentDataMasked ? null : stringValue(student, "visaCode"),
 				studentDataMasked ? null : shortValue(student, "topikLevel"),
+				!studentDataMasked && badgeStatuses.getOrDefault(application.getStudentProfile().getId(), false),
 				studentDataMasked ? null : decimalValue(recommendation, "score"),
 				studentDataMasked ? null : application.getDesiredStartDate(), application.getAppliedAt(),
 				employerResponseDeadline(application), links.offer() == null ? null : links.offer().getId(),
