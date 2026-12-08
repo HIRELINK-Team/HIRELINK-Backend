@@ -55,6 +55,8 @@ public record EmploymentMatchListResponse(
 			@Schema(description = "체류 자격 코드", example = "D-2", requiredMode = Schema.RequiredMode.REQUIRED)
 			String visaType,
 			@Schema(description = "TOPIK 등급. 미입력 시 null", example = "4", nullable = true)
-			Short topikLevel) {
+			Short topikLevel,
+			@Schema(description = "조회 시점의 하이어링크 배지 활성 여부", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
+			boolean hirelinkBadgeActive) {
 	}
 }

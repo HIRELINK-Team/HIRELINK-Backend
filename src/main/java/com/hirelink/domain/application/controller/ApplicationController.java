@@ -144,7 +144,7 @@ public class ApplicationController {
 	}
 
 	@GetMapping("/api/job-postings/{jobId}/applications")
-	@Operation(summary = "공고별 지원 목록 조회", description = "사업주가 본인 채용공고의 지원 목록과 상태별 집계를 조회합니다. 상태를 생략하면 종료된 지원은 제외됩니다. 탈퇴 신청 후 30일 경계부터 해당 항목의 studentDataMasked=true이고 유학생 개인정보는 null입니다.")
+	@Operation(summary = "공고별 지원 목록 조회", description = "사업주가 본인 채용공고의 지원 목록과 상태별 집계를 조회합니다. matchId가 없는 검토 중 지원도 현재 유학생 프로필 기준 hirelinkBadgeActive를 반환합니다. 상태를 생략하면 종료된 지원은 제외됩니다. 탈퇴 신청 후 30일 경계부터 해당 항목의 studentDataMasked=true이고 유학생 개인정보는 null이며 hirelinkBadgeActive=false입니다.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "공고별 지원 목록 조회 성공",
 					content = @Content(mediaType = "application/json", schema = @Schema(implementation = JobPostingApplicationListResponse.class))),

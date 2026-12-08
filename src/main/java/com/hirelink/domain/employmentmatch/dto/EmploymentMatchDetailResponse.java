@@ -77,6 +77,8 @@ public record EmploymentMatchDetailResponse(
 			@Schema(description = "서비스 가입일. 유학생 계정 생성 시각의 한국 날짜", example = "2026-11-14", type = "string", format = "date", nullable = true)
 			LocalDate joinedDate,
 			@Schema(description = "조회 시점 한국 날짜 기준 만 나이. 생년월일이 없으면 null", example = "24", nullable = true)
-			Integer age) {
+			Integer age,
+			@Schema(description = "조회 시점의 하이어링크 배지 활성 여부", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
+			boolean hirelinkBadgeActive) {
 	}
 }

@@ -47,6 +47,8 @@ public record JobPostingApplicationListResponse(
 			String visaType,
 			@Schema(description = "TOPIK 등급. 미입력 시 null", example = "4", nullable = true)
 			Short topikLevel,
+			@Schema(description = "조회 시점의 하이어링크 배지 활성 여부. studentDataMasked=true이면 false", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
+			boolean hirelinkBadgeActive,
 			@Schema(description = "매칭 점수. studentDataMasked=true이면 null", example = "92.50", nullable = true)
 			BigDecimal matchScore,
 			@Schema(description = "희망 근무 시작일. studentDataMasked=true이면 null", example = "2026-12-01", nullable = true)

@@ -31,6 +31,7 @@ import com.hirelink.domain.member.entity.UserAccount;
 import com.hirelink.domain.member.repository.UserAccountRepository;
 import com.hirelink.domain.member.service.WithdrawnStudentDataMaskingPolicy;
 import com.hirelink.domain.student.entity.StudentProfile;
+import com.hirelink.domain.student.service.StudentBadgeService;
 import com.hirelink.global.exception.EmploymentMatchNotFoundException;
 import com.hirelink.global.exception.InvalidApplicationException;
 import com.hirelink.global.exception.JobPostingNotFoundException;
@@ -46,17 +47,19 @@ public class EmploymentMatchService {
 	private final JobPostingRepository jobPostingRepository;
 	private final SupabaseStorageClient storageClient;
 	private final WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy;
+	private final StudentBadgeService studentBadgeService;
 	private final Clock clock;
 
 	public EmploymentMatchService(UserAccountRepository userAccountRepository,
 			EmploymentMatchRepository employmentMatchRepository, JobPostingRepository jobPostingRepository,
 			SupabaseStorageClient storageClient, WithdrawnStudentDataMaskingPolicy studentDataMaskingPolicy,
-			Clock clock) {
+			StudentBadgeService studentBadgeService, Clock clock) {
 		this.userAccountRepository = userAccountRepository;
 		this.employmentMatchRepository = employmentMatchRepository;
 		this.jobPostingRepository = jobPostingRepository;
 		this.storageClient = storageClient;
 		this.studentDataMaskingPolicy = studentDataMaskingPolicy;
+		this.studentBadgeService = studentBadgeService;
 		this.clock = clock;
 	}
 
@@ -88,7 +91,8 @@ public class EmploymentMatchService {
 				: new EmploymentMatchDetailResponse.Contact(
 						contactUser.getName(), formatPhoneNumber(contactUser.getPhoneNumber()));
 		EmploymentMatchDetailResponse.Student student = employerViewer && !studentDataMasked
-				? createStudent(application.getStudentProfile(), studentUser, studentSnapshot) : null;
+				? createStudent(application.getStudentProfile(), studentUser, studentSnapshot,
+						studentBadgeService.status(application.getStudentProfile()).active()) : null;
 
 		return new EmploymentMatchDetailResponse(match.getId(), application.getId(), offer.getId(),
 				longValue(jobPostingSnapshot, "jobPostingId"), stringValue(jobPostingSnapshot, "title"),
@@ -135,8 +139,12 @@ public class EmploymentMatchService {
 		else {
 			throw new AccessDeniedException("채용완료 목록 조회 권한이 없습니다.");
 		}
+		Map<Long, Boolean> badgeStatuses = employerViewer
+				? studentBadgeService.activeStatuses(matches.stream()
+						.map(match -> match.getEmploymentOffer().getApplication().getStudentProfile()).toList())
+				: Map.of();
 		return new EmploymentMatchListResponse(matches.stream()
-				.map(match -> matchListItem(match, employerViewer)).toList());
+				.map(match -> matchListItem(match, employerViewer, badgeStatuses)).toList());
 	}
 
 	@Transactional
@@ -181,7 +189,8 @@ public class EmploymentMatchService {
 		}
 	}
 
-	private EmploymentMatchListResponse.Item matchListItem(EmploymentMatch match, boolean employerViewer) {
+	private EmploymentMatchListResponse.Item matchListItem(EmploymentMatch match, boolean employerViewer,
+			Map<Long, Boolean> badgeStatuses) {
 		EmploymentOffer offer = match.getEmploymentOffer();
 		Application application = offer.getApplication();
 		Map<String, Object> snapshot = application.getApplicationSnapshot();
@@ -191,7 +200,8 @@ public class EmploymentMatchService {
 		boolean studentDataMasked = employerViewer && studentDataMaskingPolicy.shouldMask(
 				application.getStudentProfile().getUserAccount());
 		EmploymentMatchListResponse.Student student = employerViewer && !studentDataMasked
-				? createListStudent(application.getStudentProfile(), studentSnapshot) : null;
+				? createListStudent(application.getStudentProfile(), studentSnapshot,
+						badgeStatuses.getOrDefault(application.getStudentProfile().getId(), false)) : null;
 		return new EmploymentMatchListResponse.Item(match.getId(), application.getId(), offer.getId(),
 				longValue(posting, "jobPostingId"), stringValue(posting, "title"),
 				stringValue(posting, "workplaceName"), stringValue(posting, "wageType"),
@@ -201,13 +211,13 @@ public class EmploymentMatchService {
 	}
 
 	private EmploymentMatchListResponse.Student createListStudent(StudentProfile profile,
-			Map<String, Object> studentSnapshot) {
+			Map<String, Object> studentSnapshot, boolean hirelinkBadgeActive) {
 		String imageUrl = profile.getProfileImageKey() == null ? null
 				: storageClient.createSignedUrl(profile.getProfileImageKey());
 		return new EmploymentMatchListResponse.Student(stringValue(studentSnapshot, "name"), imageUrl,
 				profile.getProfileImageNumber(),
 				stringValue(studentSnapshot, "nationality"), stringValue(studentSnapshot, "visaCode"),
-				shortValue(studentSnapshot, "topikLevel"));
+				shortValue(studentSnapshot, "topikLevel"), hirelinkBadgeActive);
 	}
 
 	private UserAccount getActiveUser(Long userId) {
@@ -220,7 +230,7 @@ public class EmploymentMatchService {
 	}
 
 	private EmploymentMatchDetailResponse.Student createStudent(StudentProfile profile, UserAccount user,
-			Map<String, Object> studentSnapshot) {
+			Map<String, Object> studentSnapshot, boolean hirelinkBadgeActive) {
 		String imageUrl = profile.getProfileImageKey() == null ? null
 				: storageClient.createSignedUrl(profile.getProfileImageKey());
 		LocalDate birthDate = profile.getBirthDate();
@@ -231,7 +241,7 @@ public class EmploymentMatchService {
 		return new EmploymentMatchDetailResponse.Student(stringValue(studentSnapshot, "name"), imageUrl,
 				profile.getProfileImageNumber(),
 				stringValue(studentSnapshot, "nationality"), stringValue(studentSnapshot, "visaCode"),
-				shortValue(studentSnapshot, "topikLevel"), joinedDate, age);
+				shortValue(studentSnapshot, "topikLevel"), joinedDate, age, hirelinkBadgeActive);
 	}
 
 	private List<EmploymentMatchDetailResponse.WorkTime> workTimes(Map<String, Object> jobPostingSnapshot) {
